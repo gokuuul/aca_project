@@ -7,8 +7,8 @@ Read this first in every new session (then NDC_TASK.md). Phase 0 details: PHASE0
 | Phase | State |
 |---|---|
 | 0: read and plan | done 2026-10-07, approved |
-| 1: port to v25 | **done 2026-10-07; waiting for your OK** |
-| 2: Table III system, baseline | not started |
+| 1: port to v25 | done 2026-10-07, approved |
+| 2: Table III system, baseline | **in progress** |
 | 3: NDC | not started |
 | 4: workloads | not started |
 
@@ -55,7 +55,7 @@ Read this first in every new session (then NDC_TASK.md). Phase 0 details: PHASE0
 | Test | Result |
 |---|---|
 | T1.1 build | PASS, 0 warnings |
-| T1.2 Fig. 4 | PASS; read-only hit = 29.94 GB/s, exactly the paper's value. The dirty-miss read cases are −54% and −62% (see Q12). |
+| T1.2 Fig. 4 | **PASS with explained deviation**; read-only hit = 29.94 GB/s, exactly the paper's value. The dirty-miss read cases are −62% and −54%: the DDR4 limit (Q12, accepted). F1.1 does not explain the paper's numbers (32 B check). |
 | T1.3 old vs new | skipped |
 | T1.4 Table II | PASS, exact for all 6 types |
 | T1.5 MemTest | PASS, 0 errors in 4 M loads |
@@ -78,15 +78,13 @@ Then:
 - The Table III system.
 - Tests T2.1–T2.4.
 
+## Decisions from the Phase 1 review (2026-10-07)
+
+- **Q12 accepted:** the DDR4 limit explains the deviation. The extra 32 B check: write-backs drop to 1, but bandwidth falls to 3.34 GB/s. So F1.1 does not explain the paper. T1.2 = PASS with explained deviation.
+- **Q13:** fix F1.1 in Phase 2 as its own commit, with the set and tag taken from the 64 B line address. After the fix, re-run T1.4 and the 32 B test: every dirty miss must produce exactly one write-back.
+- **Each known problem and F1.2** is fixed in its own commit, listed in CHANGED_FILES.md.
+- **T1.5 caveat noted:** the real data check is T3.11.
+
 ## Open questions
 
-**Q12. Fig. 4 dirty-miss read bandwidth.**
-- In the paper, the read-only and 67%-read "miss-dirty" bars equal the miss-clean bars: ~13.4 and ~14.2 GB/s.
-- That is more than one DDR4-2400 channel can carry if every dirty victim is written back: at most 9.6 and 11.5 GB/s, and about 6.4 for a linear stream limited by tCCD_L.
-- We write back every dirty victim (Table II, T1.4) and get 5.13 and 6.49 GB/s.
-- The paper's runs cannot have written back every dirty victim. We cannot tell why without the original Fig. 4 scripts.
-- OK to accept this as explained, or do you want a further check?
-
-**Q13. F1.1 fix timing.**
-- The fix uses `blockSize` for the index and tag, so every request in a 64 B line maps to the same set.
-- I propose it as a separate Phase 2 commit. OK?
+(none)

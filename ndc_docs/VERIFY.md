@@ -71,7 +71,31 @@ Can the two fixed bugs explain the differences?
   - Also, for this linear stream DDR4 is limited by `tCCD_L` = 5 ns, since consecutive lines stay in one bank group: 64 B / 5 ns = 12.8 GB/s. Measured read-only miss-clean DDR4 read bandwidth is 12,818 MB/s, exactly that limit. With a read and a write-back per request, the ceiling is about 6.4 GB/s of requests. We measure 5.13 GB/s (5.75 with the archive-like turnaround), so DDR4 runs at 53–60% bus utilization with its queues full.
   - The paper's miss-dirty bars equal its miss-clean bars. In the paper's runs, write-backs therefore cannot have reached DDR4 one per dirty miss. Our runs do write back every dirty victim: far writes per request = 1.000, which is Table II.
   - We cannot tell why without the original Fig. 4 scripts, and they are not in the artifact (Q9). One known mechanism in the original code loses write-backs: the request-size index bug (finding F1.1 below). However, it only triggers for requests smaller than 64 B.
-- Result: **PASS** on the gated criteria: read-only hit within 10% of 29.94, and the intended mix in every case. The dirty-miss read cases **deviate from the paper (−54%, −62%)**, for the reason above. This is an open question for you.
+**Extra check (Q12): does F1.1 explain the paper's dirty-miss bars?**
+
+Run read-only 100% miss-dirty with 32 B requests, so F1.1 triggers, and compare with the same run at 64 B. Commands:
+
+```
+build/X86/gem5.opt -d ndc_runs/q12/req64 configs/ndc/ispass23_traffic.py --pattern miss_dirty --rd-pct 100 --req-size 64
+build/X86/gem5.opt -d ndc_runs/q12/req32 configs/ndc/ispass23_traffic.py --pattern miss_dirty --rd-pct 100 --req-size 32
+```
+
+| | 64 B requests | 32 B requests |
+|---|---|---|
+| bandwidth (generator bytes / 10 ms) | 5.13 GB/s | 3.34 GB/s |
+| requests completed | 802,457 | 1,045,248 |
+| same, in 64 B lines | 5.13 GB/s | 6.69 GB/s |
+| dirty misses (`numRdMissDirty`) | 802,457 | 1,045,248 |
+| far write-backs (`numWrBacks`; DDR4 `writeReqs`) | 802,440; 802,385 | **1; 1** |
+| DDR4 read bytes | 51.4 MB | 66.9 MB (each 32 B miss still reads a 64 B line) |
+| DDR4 bus utilization | 53.5% | 52.2% |
+
+- Write-backs drop to ~0 with 32 B requests, which confirms F1.1 at the traffic level.
+- But bandwidth does not rise toward ~13 GB/s. It falls to 3.34 GB/s, or 6.69 GB/s counted per 64 B line. Each 32 B miss still costs a full 64 B far read, so the request rate stays limited by DDR4.
+- **Conclusion: F1.1 alone does not explain the paper's dirty-miss bars.** The cause in the paper's runs is still unknown; the original Fig. 4 scripts are not available.
+- The deviation itself is explained: our values sit at the limit DDR4-2400 can carry when every dirty victim is written back. You accepted that explanation on 2026-10-07 (Q12).
+
+- Result: **PASS with explained deviation.** Read-only hit is within 10% of 29.94 (0%), and every case got its intended access mix. The dirty-miss read cases are below the paper (−62%, −54%) because the paper's values exceed the DDR4 bandwidth limit when every dirty victim is written back.
 
 ### T1.3 Old vs new binary
 

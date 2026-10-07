@@ -41,6 +41,8 @@ parser.add_argument("--count", type=int, default=0,
 parser.add_argument("--period-ns", type=float, default=1.0,
                     help="request injection period (1 ns = 64 GB/s offered, "
                          "above the 32 GB/s HBM2 peak)")
+parser.add_argument("--req-size", type=int, default=64,
+                    help="request size in bytes (64 = one cache line)")
 parser.add_argument("--v22-turnaround", action="store_true",
                     help="experiment only: approximate the read/write "
                          "switching of the ISPASS'23 (v22) tree, whose "
@@ -49,7 +51,7 @@ parser.add_argument("--v22-turnaround", action="store_true",
                          "row 1)")
 args = parser.parse_args()
 
-BLOCK = 64
+BLOCK = args.req_size
 
 system = System()
 # 4 GHz as in the authors' sample script
