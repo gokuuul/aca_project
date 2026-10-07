@@ -17,3 +17,110 @@ Each test: command, expected result and how it was derived, actual result, PASS/
 | P0.9 | toolchain | `gcc --version; python3 --version; scons --version` | GCC 10–14, Python ≥3.6 | GCC 13.3.0, Python 3.12.3, SCons 4.5.2 | PASS |
 | P0.10 | resources | `nproc; free -g; df -h /` | | 32 threads, 62 GiB RAM, 751 GB free | info |
 | P0.11 | ROI markers in benchmarks | `nm` on NPB/GAPBS binaries, grep of sources for `m5_` | | none | FAIL (Q11) |
+
+## Phase 1: port to v25 (no behaviour change)
+
+All commands run from the repo root. Outputs go to `ndc_runs/` (git-ignored).
+
+### T1.1 Build
+
+- Command: `scons build/X86/gem5.opt -j12 > ndc_logs/build_phase1.log 2>&1`. To capture warnings from the ported files, delete `build/X86/mem/policy_manager.o` and `build/X86/mem/physical.o` and rebuild into `ndc_logs/build_t11_rebuild.log`.
+- Expected: build succeeds. Compiler warnings in the ported files are listed.
+- Actual: build succeeds, and `build/X86/gem5.opt` is produced. `policy_manager.cc` and `physical.cc` recompile with **0 warnings** (gem5 builds with `-Wall`).
+- **PASS**
+
+### T1.2 ISPASS'23 Fig. 4 bandwidth
+
+- Command: `python3 ndc_tests/t12_fig4_bandwidth.py`. Output is in `ndc_runs/t12/`, log in `ndc_logs/t12.log`.
+- System (`configs/ndc/ispass23_memory.py`):
+  - one HBM2 channel (`HBMCtrl`, 2× `HBM_2000_4H_1x64`, 64-entry buffers);
+  - one DDR4-2400 channel (`DDR4_2400_16x4`, 64-entry buffers);
+  - 128 MiB cache, 3 GiB memory, ORB 128, CRB 32, 10 + 10 ns manager latency;
+  - traffic generator at 1 request/ns (64 GB/s offered);
+  - a 128 MiB warm-up pass sets the cache state, then stats are reset and the run measures a 10 ms window.
+- Bandwidth = bytes the generator completed in the window ÷ window length.
+- Paper values: arXiv Fig. 4. Only 29.94 GB/s is printed as a number; the others (marked ~) are read from the bars, ±0.5 GB/s.
+- Mix check: every case got the intended access type for 100% of its requests.
+
+| Traffic | Pattern | Measured GB/s | Paper GB/s | Diff | With archive-like turnaround (experiment) | Diff |
+|---|---|---|---|---|---|---|
+| read-only | 100% hit | **29.94** | 29.94 | 0% | 29.94 | 0% |
+| read-only | miss, clean victim | 12.82 | ~13.4 | −4% | 12.45 | −7% |
+| read-only | miss, dirty victim | **5.13** | ~13.4 | **−62%** | 5.75 | −57% |
+| 67% read | 100% hit | 21.01 | ~21.6 | −3% | 21.08 | −2% |
+| 67% read | miss, clean victim | 13.28 | ~14.2 | −7% | 13.89 | −2% |
+| 67% read | miss, dirty victim | **6.49** | ~14.2 | **−54%** | 7.17 | −49% |
+| write-only | 100% hit | 13.41 | ~14.6 | −8% | 14.11 | −3% |
+| write-only | miss, clean victim | 13.41 | ~14.6 | −8% | 14.06 | −4% |
+| write-only | miss, dirty victim | 13.11 | ~14.6 | −10% | 13.18 | −10% |
+
+The "archive-like turnaround" column comes from `python3 ndc_tests/t12_fig4_bandwidth.py --v22-turnaround --outdir ndc_runs/t12_v22turn`. That option sets `min_reads_per_switch` and `min_writes_per_switch` to 10^9 on both controllers. A counter stuck at 0 can never reach the threshold, and neither can a real counter facing a threshold of 10^9, so this reproduces the archive's switching behaviour (CORE_FILE_DIFF row 1). The read side is exact. The write side is approximate: writes drain to 0 instead of below 16 (`mem_ctrl.cc:1124`). In this column two cases ran slightly past one cache's worth of addresses: 1.1% of victims were dirty in 67% miss-clean, and 4.5% in write-only miss-clean.
+
+Can the two fixed bugs explain the differences?
+
+- **Bug 1 (turnaround counters, CORE_FILE_DIFF row 1): partly, for the small gaps.**
+  - In v25 the DDR4 bus turns around after exactly 16 reads and 16 writes: `rdPerTurnAround` mean 16.0, and 50,145 turnarounds in 10 ms in read-only miss-dirty.
+  - Emulating the archive cuts that to 3,080 turnarounds. It brings 67% miss-clean to −2% and write-only hit and miss-clean to −3% and −4%.
+  - So most of the 3–8% gaps in the non-dirty cases come from v25 having fixed this bug.
+- **Bug 2 (bus state read through the wrong object in refresh/power-down, CORE_FILE_DIFF row 9): only a small effect is possible.**
+  - It changes refresh and power-down decisions only.
+  - Refresh takes about 4.5% of DDR4 time (tRFC 350 ns per tREFI 7.8 µs) and about 6% of HBM time (tRFC 220 ns per tREFI 3.9 µs). It cannot explain a 2× gap.
+- **Neither bug can explain the dirty-miss read cases. The paper's bars exceed what DDR4 can carry.**
+  - A read miss with a dirty victim moves 128 B over DDR4: a 64 B far read plus a 64 B write-back. A 67%-read dirty miss moves 0.67 × 64 + 64 B.
+  - At DDR4-2400's 19.2 GB/s peak, the request rate is therefore at most 9.6 GB/s (read-only) and 11.5 GB/s (67% read). The paper shows ~13.4 and ~14.2.
+  - Also, for this linear stream DDR4 is limited by `tCCD_L` = 5 ns, since consecutive lines stay in one bank group: 64 B / 5 ns = 12.8 GB/s. Measured read-only miss-clean DDR4 read bandwidth is 12,818 MB/s, exactly that limit. With a read and a write-back per request, the ceiling is about 6.4 GB/s of requests. We measure 5.13 GB/s (5.75 with the archive-like turnaround), so DDR4 runs at 53–60% bus utilization with its queues full.
+  - The paper's miss-dirty bars equal its miss-clean bars. In the paper's runs, write-backs therefore cannot have reached DDR4 one per dirty miss. Our runs do write back every dirty victim: far writes per request = 1.000, which is Table II.
+  - We cannot tell why without the original Fig. 4 scripts, and they are not in the artifact (Q9). One known mechanism in the original code loses write-backs: the request-size index bug (finding F1.1 below). However, it only triggers for requests smaller than 64 B.
+- Result: **PASS** on the gated criteria: read-only hit within 10% of 29.94, and the intended mix in every case. The dirty-miss read cases **deviate from the paper (−54%, −62%)**, for the reason above. This is an open question for you.
+
+### T1.3 Old vs new binary
+
+- **SKIPPED (your decision, 2026-10-07).**
+- Reason: gem5 v22.1 does not build with this toolchain. Its bundled pybind11 2.8.1 needs Python ≤3.10, and GCC 13 needs `<cstdint>` fixes. Old and new would differ anyway, because of the two memory-controller bugs v25 fixed (CORE_FILE_DIFF rows 1 and 9).
+- The scratch v22 build and the user-space Python were deleted.
+
+### T1.4 Accesses per request type (Table II, exact)
+
+- Command: `python3 ndc_tests/t14_access_counts.py --count 10000`. Output is in `ndc_runs/t14/`.
+- Method: a warm-up pass puts N = 10,000 lines in the needed state. Stats are reset. Exactly N requests of one type are sent, and the run waits until all of them finish.
+- Expected: arXiv Table II × N, exactly, plus all N requests classified as that type.
+- Actual (per request):
+
+| Type | local rd | far rd | local wr | far wr | total | Table II | Result |
+|---|---|---|---|---|---|---|---|
+| read hit | 1 | 0 | 0 | 0 | 1 | 1 | PASS |
+| read miss, clean | 1 | 1 | 1 | 0 | 3 | 3 | PASS |
+| read miss, dirty | 1 | 1 | 1 | 1 | 4 | 4 | PASS |
+| write hit | 1 | 0 | 1 | 0 | 2 | 2 | PASS |
+| write miss, clean | 1 | 0 | 1 | 0 | 2 | 2 | PASS |
+| write miss, dirty | 1 | 0 | 1 | 1 | 3 | 3 | PASS |
+
+All counts are exact integers equal to N × Table II, and `numWrBacks` equals the far writes. **PASS.**
+
+### T1.5 MemTest
+
+- Command: `python3 ndc_tests/t15_memtest.py --max-loads 500000`. Output is in `ndc_runs/t15/memtest/`.
+- System: 8 MemTest testers → IOXBar → the same memory system. MemTest defaults: 65% reads, 50% functional, 10% uncacheable, 1-byte accesses. The two regions are 256 KiB each and exactly 128 MiB apart, so they compete for the same sets.
+- Expected: the run reaches `max_loads` with no MemTest panic (MemTest panics on the first wrong value), and hits, clean misses and dirty misses all occur.
+- Actual:
+  - exit status 0, "maximum number of loads reached", no panic;
+  - 499,592–500,000 loads per tester, about 4.0 M checked loads in total;
+  - events: RdHit 808,630; WrHit 446,393; RdMissClean 767,045; WrMissClean 424,560; RdMissDirty 643,614; WrMissDirty 354,112.
+- **PASS: zero data errors.**
+- Caveat: in this model the data lives in the manager's own backing store, read and written when a request arrives or is answered. MemTest therefore checks data integrity through the manager, not through the tag logic. This changes in Phase 3, where the data really lives in the HBM.
+
+### Findings in the original ISPASS'23 code during Phase 1 (kept as-is: faithful port)
+
+**F1.1 Set index and tag use the request size, not the line size.**
+- `returnIndexDC` and `returnTagDC` (`policy_manager.cc:1761-1774`) compute the offset width as `ceilLog2(pkt->getSize())`. For a request smaller than 64 B, the index and tag come from the wrong bits: a 1-byte request uses byte-address bits [20:0] as its index. So it maps to a different set than a 64 B request to the same line.
+- `checkDirty` (`:1533`) uses `blockSize`, so it looks at a different entry than the classification in `checkHitOrMiss`.
+- Result for sub-line requests: dirty misses are counted, but `handleDirtyLine` is never set, so **no write-back is issued**.
+- Measured:
+  - in the T1.5 smoke run: RdMissDirty 18,412, WrMissDirty 10,199, `numWrBacks` 0, far writes 0;
+  - under gdb (`ndc_runs/t15/gdb`, 2,000 loads): the flag-setting line ran 0 times, `handleDirtyCacheLine` was entered 0 times, and 563 dirty misses were counted.
+- Effect: requests of 64 B (traffic generator, cache lines) are correct, so T1.2 and T1.4 are not affected. Sub-line requests (MemTest, and in Phase 2 uncacheable or DMA partial accesses) get wrong cache behaviour and timing. Data is still correct, because it lives in the manager's own backing store.
+- Proposed fix in Phase 2, as its own commit: use `blockSize` in both functions.
+
+**F1.2 The 3 GiB main-memory range is rounded up to 4 GiB.**
+- `DRAMInterface` sets its geometry from the next power of two of the range (`dram_interface.cc:683`). With the faithful full-range HBM interfaces, every HBM pseudo-channel and the DDR4 channel are therefore modelled as 4 GiB devices. gem5 warns "device capacity ... does not match the address range assigned".
+- This is part of known problem (b). It is fixed in Phase 2, when each interface gets its own correct range.

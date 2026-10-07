@@ -14,3 +14,8 @@ Every value or behaviour that is not in the papers: the value chosen and why.
 | A0.8 | SPEC mode | SE mode, one process per core | No SPEC disk image needed | confirmed (Q11) |
 | A0.9 | NPB / GAP inputs | NPB class C, GAP `-g 22` | ISPASS'23 values; the NDC paper gives none | confirmed (Q11) |
 | A1.1 | Phase 1 fidelity | Faithful port: keep null HBM, full-range HBM interfaces, `addr_size` 64, raw physical address to the HBM, and port dispatch by name | Fig. 4 comparison against the original; each problem is fixed in Phase 2 as its own commit | confirmed |
+| A1.2 | Phase 1 HBM2 read/write buffers | 64 entries each (preset default; HBMCtrl gives each pseudo-channel 32) | arXiv Table I says 64 each; the authors' sample script sets 32 | Phase 1 |
+| A1.3 | Phase 1 system clock | 4 GHz | authors' sample script (no CPU in these tests) | Phase 1 |
+| A1.4 | Fig. 4 traffic | linear 64 B requests at 1 per ns (64 GB/s offered); a 128 MiB warm-up pass sets the cache state; 10 ms measured window; hit / miss-clean / miss-dirty made with address patterns (`configs/ndc/ispass23_traffic.py` header), not the inert `always_hit`/`always_dirty` knobs | the paper does not give the generator settings; the patterns gave the intended type for 100% of requests in every case | Phase 1 |
+| A1.5 | Fig. 4 paper values other than 29.94 GB/s | read from the bar chart (±0.5 GB/s) | only 29.94 is printed in the paper | Phase 1 |
+| A1.6 | MemTest setup | 8 testers, 1-byte accesses (MemTest only does those), regions 256 KiB each, 128 MiB apart (same sets), MemTest default mix | exercises hits and clean and dirty misses | Phase 1 |
