@@ -2122,5 +2122,41 @@ PolicyManager::RespPortPolManager::recvTimingReq(PacketPtr pkt)
     return polMan.recvTimingReq(pkt);
 }
 
+void
+PolicyManager::RespPortPolManager::recvFunctional(PacketPtr pkt)
+{
+    pkt->pushLabel(polMan.name());
+
+    // Look at the newest copies first, as MemCtrl does with its response
+    // queue: writes still waiting in the CRB (not yet applied to the
+    // backing store), then responses waiting in this port's queue (they
+    // carry a snapshot of the data), then the backing store. A functional
+    // write updates every copy, so trySatisfyFunctional returns false for
+    // it and it goes on to the backing store.
+    if (!polMan.trySatisfyFunctionalFromCRB(pkt) &&
+        !queue.trySatisfyFunctional(pkt)) {
+        polMan.recvFunctional(pkt);
+    } else {
+        // satisfied by a queued copy, which does not call makeResponse
+        pkt->makeResponse();
+    }
+
+    pkt->popLabel();
+}
+
+bool
+PolicyManager::trySatisfyFunctionalFromCRB(PacketPtr pkt)
+{
+    // the CRB keeps requests in arrival order: the last write is newest
+    for (auto e = CRB.rbegin(); e != CRB.rend(); ++e) {
+        PacketPtr crb_pkt = e->second;
+        if (crb_pkt->isWrite() && crb_pkt->hasData() &&
+            pkt->trySatisfyFunctional(crb_pkt)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace memory
 } // namespace gem5

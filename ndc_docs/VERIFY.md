@@ -166,3 +166,36 @@ All counts are exact integers equal to N × Table II, and `numWrBacks` equals th
 - T1.4 after the fix: **PASS**, and stats are byte-identical to Phase 1 in all 6 cases (`ndc_runs/p2c2_t14`).
 - The 10 ms 32 B run (Q12 command) after the fix: 724,213 dirty misses and 724,198 write-backs. The other 15 had not finished their tag read when the window ended. Bandwidth is 4.63 GB/s (was 3.34).
 - MemTest after the fix: **PASS**, 0 errors. 408,207 dirty misses and 408,185 write-backs, with 22 in flight at the end.
+
+### Classic-cache packets (commit P2-4) and finding F2.1 (commit P2-5)
+
+T1.5 now has two variants (`python3 ndc_tests/t15_memtest.py`):
+- **nocache:** as before.
+- **cached:** each tester gets a private 4 KiB, 2-way classic L1, behind a coherent `SystemXBar`. The manager then sees `ReadSharedReq`, `ReadExReq`, `WritebackDirty`, and uncacheable `ReadReq`/`WriteReq`. `CleanEvict` and `UpgradeReq` stay inside the crossbar.
+
+| State | Cached MemTest result |
+|---|---|
+| before P2-4 | aborts: `policy_manager.cc:1558: Assertion 'needsResponse' failed` (first L1 writeback) |
+| P2-4 only, 0% functional | PASS (200 k loads/tester) |
+| P2-4 only, 50% functional | **FAIL**: `testers0: read of 13dac0 returns d2, expected 59` → finding F2.1 |
+| P2-4 + P2-5, 50% functional | **PASS**: 0 errors, ~4 M loads, 360,044 L1 writebacks; also 2 KiB L1 / 64 KiB regions PASS |
+
+**F2.1 (bug in the original ISPASS'23 manager): functional accesses ignore in-flight data.**
+
+How it was found: trace `--debug-flags=PolicyManager,MemTest`, output in `ndc_runs/p2c4/dbg/trace.out`, line `0x13dac0`. Times are ticks.
+
+| Time | Event |
+|---|---|
+| 551.0 M | tester 0 timing-writes `d2` (into its L1) |
+| 603.301 M | tester 5's L1 sends `ReadExReq` for the line, because tester 5 writes byte 5 |
+| 603.525 M | the manager answers it. The response, with a data snapshot where byte 0 = `d2`, waits in the response port's queue for the frontend/backend latency |
+| 603.552 M | tester 0 functional-writes `59`. The manager's `recvFunctional` went straight to the backing store and never updated the queued response |
+| 603.558 M | tester 5's L1 gets the stale line, now dirty |
+| 603.854 M | its `WritebackDirty` overwrites `59` with `d2` |
+| 824.4 M | functional read returns `d2` |
+
+`MemCtrl::MemoryPort::recvFunctional` checks its response queue first; the manager's port did not. Writes waiting in the CRB are not applied to the backing store until they leave the CRB, so they had the same problem.
+
+This matters beyond MemTest: SE-mode syscalls (T2.2), loading the workload, and m5 file operations are all functional accesses.
+
+Fix: P2-5. A functional access now checks the CRB writes, then the queued responses, then the backing store, and a functional write updates all of them.

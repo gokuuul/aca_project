@@ -89,8 +89,7 @@ class PolicyManager : public AbstractMemory
         Tick recvAtomicBackdoor(PacketPtr pkt, MemBackdoorPtr &backdoor) override
                             {return polMan.recvAtomicBackdoor(pkt, backdoor);}
 
-        void recvFunctional(PacketPtr pkt) override
-                            {polMan.recvFunctional(pkt);}
+        void recvFunctional(PacketPtr pkt) override;
 
         bool recvTimingReq(PacketPtr pkt) override;
                             //{return polMan.recvTimingReq(pkt);}
@@ -359,6 +358,7 @@ class PolicyManager : public AbstractMemory
     bool checkDirty(Addr addr);
     void handleDirtyCacheLine(reqBufferEntry* orbEntry);
     bool checkConflictInDramCache(PacketPtr pkt);
+    bool trySatisfyFunctionalFromCRB(PacketPtr pkt);
     void checkConflictInCRB(reqBufferEntry* orbEntry);
     bool resumeConflictingReq(reqBufferEntry* orbEntry);
     void logStatsPolMan(reqBufferEntry* orbEntry);
