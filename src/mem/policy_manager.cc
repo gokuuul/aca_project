@@ -50,7 +50,7 @@ PolicyManager::PolicyManager(const PolicyManagerParams &p):
     locMemPolicy(p.loc_mem_policy),
     dramCacheSize(p.dram_cache_size),
     blockSize(p.block_size),
-    addrSize(p.addr_size),
+    addrSize(ceilLog2(p.range.size())),
     orbMaxSize(p.orb_max_size), orbSize(0),
     crbMaxSize(p.crb_max_size), crbSize(0),
     alwaysHit(p.always_hit), alwaysDirty(p.always_dirty),
@@ -74,6 +74,10 @@ PolicyManager::PolicyManager(const PolicyManagerParams &p):
     polManStats(*this)
 {
     panic_if(orbMaxSize<8, "ORB maximum size must be at least 8.\n");
+    // tags use address bits [addrSize-1 : index+offset], which assumes the
+    // managed range starts at 0
+    fatal_if(p.range.start() != 0, "%s: the managed range must start at 0",
+             name());
 
     tagMetadataStore.resize(dramCacheSize/blockSize);
 

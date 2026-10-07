@@ -145,6 +145,8 @@ class PolicyManager : public AbstractMemory
 
     unsigned long long dramCacheSize;
     unsigned blockSize;
+    /** Number of address bits of the managed range (the tag is the
+     *  bits above index and offset, up to addrSize-1). */
     unsigned addrSize;
     unsigned orbMaxSize;
     unsigned orbSize;
