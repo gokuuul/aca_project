@@ -104,8 +104,14 @@ class PolicyManager : public AbstractMemory
     {
       public:
 
-        ReqPortPolManager(const std::string& name, PolicyManager& _polMan)
-            : RequestPort(name), polMan(_polMan)
+        /** Which memory this port talks to: the DRAM cache (local) or
+         *  the backing store (far). Fixed at construction, so responses
+         *  are routed correctly whatever the SimObject is called. */
+        enum Side { LOC, FAR };
+
+        ReqPortPolManager(const std::string& name, PolicyManager& _polMan,
+                          Side _side)
+            : RequestPort(name), polMan(_polMan), side(_side)
         { }
 
       protected:
@@ -117,6 +123,7 @@ class PolicyManager : public AbstractMemory
       private:
 
         PolicyManager& polMan;
+        const Side side;
 
     };
 

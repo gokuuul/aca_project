@@ -15,4 +15,10 @@ Changes to the imported model files (not upstream files, listed for review):
 | `src/mem/policy_manager.hh`, `.cc` | `Stats::` → `statistics::` (36×) | namespace removed in v23.0 |
 | `src/mem/policy_manager.hh` | `QueuedResponsePort(name, &_polMan, queue)` → `QueuedResponsePort(name, queue)`; `RequestPort(name, &_polMan)` → `RequestPort(name)` | owner argument removed (QueuedResponsePort) / deprecated (RequestPort) in v25 |
 
-Planned for Phase 2, one commit each: port dispatch by side instead of by name; HBM interfaces with their own correct range; device addresses instead of raw physical addresses to the HBM; tag width from configured sizes (not `addr_size` 64); classic-cache packets (writebacks without response, CleanEvict).
+Phase 2 fixes of known problems in the ISPASS'23 manager (one commit each):
+
+| # | Commit | Files | Change | Check |
+|---|---|---|---|---|
+| P2-1 | port dispatch by side | `policy_manager.{hh,cc}` | `ReqPortPolManager` gets `Side {LOC, FAR}` at construction; `recvTimingResp`/`recvReqRetry` dispatch on it instead of comparing the port name with `"system.mem_ctrl.loc_req_port"` (which silently dropped responses for any other name) | T1.4 stats identical to Phase 1 (0 diff lines, all 6 cases) |
+
+Still planned for Phase 2: HBM interfaces with their own correct range; device addresses instead of raw physical addresses to the HBM; tag width from configured sizes (not `addr_size` 64); classic-cache packets (writebacks without response, CleanEvict).

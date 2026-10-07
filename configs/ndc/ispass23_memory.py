@@ -11,9 +11,8 @@
 # Faithful to the original on purpose (Phase 1): the HBM and DDR4
 # interfaces are null (timing only), both HBM pseudo-channel interfaces get
 # the full main-memory range, and the manager sends raw physical addresses.
-# The manager must be called system.mem_ctrl: it routes responses by
-# comparing its port names with "system.mem_ctrl.loc_req_port" /
-# "system.mem_ctrl.far_req_port" (policy_manager.cc:1814-1830).
+# (The original manager had to be called system.mem_ctrl because it routed
+# responses by port name; since Phase 2 the ports know their side.)
 
 from m5.objects import *
 

@@ -43,8 +43,8 @@ namespace memory
 PolicyManager::PolicyManager(const PolicyManagerParams &p):
     AbstractMemory(p),
     port(name() + ".port", *this),
-    locReqPort(name() + ".loc_req_port", *this),
-    farReqPort(name() + ".far_req_port", *this),
+    locReqPort(name() + ".loc_req_port", *this, ReqPortPolManager::LOC),
+    farReqPort(name() + ".far_req_port", *this, ReqPortPolManager::FAR),
     locBurstSize(p.loc_burst_size),
     farBurstSize(p.far_burst_size),
     locMemPolicy(p.loc_mem_policy),
@@ -1811,10 +1811,9 @@ PolicyManager::logStatsPolMan(reqBufferEntry* orbEntry)
 void
 PolicyManager::ReqPortPolManager::recvReqRetry()
 {
-    if (this->name() == "system.mem_ctrl.loc_req_port") {
+    if (side == LOC) {
         polMan.locMemRecvReqRetry();
-    }
-    if (this->name() == "system.mem_ctrl.far_req_port") {
+    } else {
         polMan.farMemRecvReqRetry();
     }
 }
@@ -1822,13 +1821,10 @@ PolicyManager::ReqPortPolManager::recvReqRetry()
 bool
 PolicyManager::ReqPortPolManager::recvTimingResp(PacketPtr pkt)
 {
-    if (this->name() == "system.mem_ctrl.loc_req_port") {
+    if (side == LOC) {
         return polMan.locMemRecvTimingResp(pkt);
-    } else if (this->name() == "system.mem_ctrl.far_req_port") {
-        return polMan.farMemRecvTimingResp(pkt);
     } else {
-        std::cout << "Port name error, fix it!\n";
-        return false;
+        return polMan.farMemRecvTimingResp(pkt);
     }
 }
 
