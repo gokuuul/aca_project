@@ -1,0 +1,16 @@
+# Assumptions
+
+Every value or behaviour that is not in the papers: the value chosen and why.
+
+| # | Topic | Choice | Why / source | Status |
+|---|---|---|---|---|
+| A0.1 | ISPASS'23 reference code | `~/Documents/DRAM-Cache-ispass23-original`, which is code-identical to darchr `dram_cache_disaggregated` | DRAM-Cache-2023 is an earlier v25 attempt, not the original | confirmed (Q2) |
+| A0.2 | Port source | darchr `dram_cache_disaggregated` (dc9503e) | Same code as the archive, with the authors' license headers, on the same v22.1 base | confirmed |
+| A0.3 | Unified DCacheCtrl | not ported | PolicyManager does not use it | confirmed (Q5) |
+| A0.4 | Safety checks the v22 tree disabled | kept on | Disabling them hides bugs | confirmed (Q6) |
+| A0.5 | NDC address bits | PA[6] = pseudo-channel, PA[7] = bank group bit 0, PA[13:12] = HBM3 channel; every bit position is a parameter | NDC_TASK §4.4. NDC Fig. 11b is an "exemplar" with only 2 channels via PA[6]. gem5 HBMCtrl splits pseudo-channels on PA[6] (`hbm_ctrl.cc:229`) | confirmed (Q7) |
+| A0.6 | Extra tag beats on RD/WR | option, off by default | TDRAM Sec. VI implies 2 beats (1 cycle); the NDC paper (main source) is silent | confirmed (Q8) |
+| A0.7 | Fast-forward | KVM boot, then atomic CPU for 1 B instructions, then `memWriteback`, then checkpoint; one checkpoint per workload, shared by all configs | perf counters blocked (`perf_event_paranoid=4`) and no sysctl allowed | confirmed (Q4) |
+| A0.8 | SPEC mode | SE mode, one process per core | No SPEC disk image needed | confirmed (Q11) |
+| A0.9 | NPB / GAP inputs | NPB class C, GAP `-g 22` | ISPASS'23 values; the NDC paper gives none | confirmed (Q11) |
+| A1.1 | Phase 1 fidelity | Faithful port: keep null HBM, full-range HBM interfaces, `addr_size` 64, raw physical address to the HBM, and port dispatch by name | Fig. 4 comparison against the original; each problem is fixed in Phase 2 as its own commit | confirmed |
