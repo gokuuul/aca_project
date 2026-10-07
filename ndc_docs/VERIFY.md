@@ -148,3 +148,21 @@ All counts are exact integers equal to N × Table II, and `numWrBacks` equals th
 **F1.2 The 3 GiB main-memory range is rounded up to 4 GiB.**
 - `DRAMInterface` sets its geometry from the next power of two of the range (`dram_interface.cc:683`). With the faithful full-range HBM interfaces, every HBM pseudo-channel and the DDR4 channel are therefore modelled as 4 GiB devices. gem5 warns "device capacity ... does not match the address range assigned".
 - This is part of known problem (b). It is fixed in Phase 2, when each interface gets its own correct range.
+
+## Phase 2
+
+### F1.1 fix (commit P2-2): every dirty miss writes back exactly one line
+
+- Command: `python3 ndc_tests/f11_subline_writeback.py`. It uses 32 B requests in count mode, with N = 20,000 requests into a cache whose lines are all dirty.
+- Expected: N/2 = 10,000 dirty misses. The second half of each line hits after the first half fills it. Write-backs = DDR4 writes = dirty misses, and DDR4 bytes written = 64 × write-backs.
+- Actual:
+
+| Traffic | Dirty misses | Write-backs | DDR4 writes | DDR4 bytes written |
+|---|---|---|---|---|
+| reads | 10,000 | 10,000 | 10,000 | 640,000 |
+| writes | 10,000 | 10,000 | 10,000 | 640,000 |
+
+  **PASS.** Before the fix, the same pattern gave about 0 write-backs (Q12 run).
+- T1.4 after the fix: **PASS**, and stats are byte-identical to Phase 1 in all 6 cases (`ndc_runs/p2c2_t14`).
+- The 10 ms 32 B run (Q12 command) after the fix: 724,213 dirty misses and 724,198 write-backs. The other 15 had not finished their tag read when the window ended. Bandwidth is 4.63 GB/s (was 3.34).
+- MemTest after the fix: **PASS**, 0 errors. 408,207 dirty misses and 408,185 write-backs, with 22 in flight at the end.

@@ -365,8 +365,8 @@ class PolicyManager : public AbstractMemory
     unsigned countLocWrInORB();
     unsigned countFarWr();
 
-    Addr returnIndexDC(Addr pkt_addr, unsigned size);
-    Addr returnTagDC(Addr pkt_addr, unsigned size);
+    Addr returnIndexDC(Addr pkt_addr);
+    Addr returnTagDC(Addr pkt_addr);
 
     // port management
     void locMemRecvReqRetry();

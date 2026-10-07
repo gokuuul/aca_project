@@ -1346,8 +1346,8 @@ PolicyManager::handleRequestorPkt(PacketPtr pkt)
 {
     reqBufferEntry* orbEntry = new reqBufferEntry(
                                 true, curTick(),
-                                returnTagDC(pkt->getAddr(), pkt->getSize()),
-                                returnIndexDC(pkt->getAddr(), pkt->getSize()),
+                                returnTagDC(pkt->getAddr()),
+                                returnIndexDC(pkt->getAddr()),
                                 pkt,
                                 locMemPolicy, start,
                                 false, false, false,
@@ -1439,14 +1439,15 @@ PolicyManager::handleRequestorPkt(PacketPtr pkt)
         tagMetadataStore.at(orbEntry->indexDC).dirtyLine = true;
     }
 
+    // the line address, so a write-back covers the whole line
     tagMetadataStore.at(orbEntry->indexDC).farMemAddr =
-                        orbEntry->owPkt->getAddr();
+                        orbEntry->owPkt->getAddr() & ~Addr(blockSize - 1);
 }
 
 bool
 PolicyManager::checkConflictInDramCache(PacketPtr pkt)
 {
-    unsigned indexDC = returnIndexDC(pkt->getAddr(), pkt->getSize());
+    unsigned indexDC = returnIndexDC(pkt->getAddr());
 
     for (auto e = ORB.begin(); e != ORB.end(); ++e) {
         if (indexDC == e->second->indexDC && e->second->validEntry) {
@@ -1530,7 +1531,7 @@ PolicyManager::checkHitOrMiss(reqBufferEntry* orbEntry)
 bool
 PolicyManager::checkDirty(Addr addr)
 {
-    Addr index = returnIndexDC(addr, blockSize);
+    Addr index = returnIndexDC(addr);
     return (tagMetadataStore.at(index).validLine &&
             tagMetadataStore.at(index).dirtyLine);
 
@@ -1636,7 +1637,7 @@ PolicyManager::resumeConflictingReq(reqBufferEntry* orbEntry)
 
         auto entry = *e;
 
-        if (returnIndexDC(entry.second->getAddr(), entry.second->getSize())
+        if (returnIndexDC(entry.second->getAddr())
             == orbEntry->indexDC) {
 
                 conflictFound = true;
@@ -1701,7 +1702,7 @@ PolicyManager::checkConflictInCRB(reqBufferEntry* orbEntry)
 
         auto entry = *e;
 
-        if (returnIndexDC(entry.second->getAddr(),entry.second->getSize())
+        if (returnIndexDC(entry.second->getAddr())
             == orbEntry->indexDC) {
                 orbEntry->conflict = true;
                 break;
@@ -1757,19 +1758,24 @@ PolicyManager::getAddrRanges()
     return farReqPort.getAddrRanges();
 }
 
+// Set index and tag come from the cache-line address, whatever the
+// request size. (The ISPASS'23 code used ceilLog2(request size) as the
+// offset width, so a sub-line request landed in a different set than a
+// full-line request to the same line, and checkDirty() looked at another
+// entry than checkHitOrMiss(): its dirty victim was never written back.)
 Addr
-PolicyManager::returnIndexDC(Addr request_addr, unsigned size)
+PolicyManager::returnIndexDC(Addr request_addr)
 {
     int index_bits = ceilLog2(dramCacheSize/blockSize);
-    int block_bits = ceilLog2(size);
+    int block_bits = ceilLog2(blockSize);
     return bits(request_addr, block_bits + index_bits-1, block_bits);
 }
 
 Addr
-PolicyManager::returnTagDC(Addr request_addr, unsigned size)
+PolicyManager::returnTagDC(Addr request_addr)
 {
     int index_bits = ceilLog2(dramCacheSize/blockSize);
-    int block_bits = ceilLog2(size);
+    int block_bits = ceilLog2(blockSize);
     return bits(request_addr, addrSize-1, (index_bits+block_bits));
 }
 
@@ -1779,8 +1785,10 @@ PolicyManager::handleDirtyCacheLine(reqBufferEntry* orbEntry)
     assert(orbEntry->dirtyLineAddr != -1);
 
     // create a new request packet
+    // the victim is a whole line, whatever the size of the request
+    // that evicted it
     PacketPtr wbPkt = getPacket(orbEntry->dirtyLineAddr,
-                                orbEntry->owPkt->getSize(),
+                                blockSize,
                                 MemCmd::WriteReq);
 
     pktFarMemWrite.push_back(std::make_pair(curTick(), wbPkt));
