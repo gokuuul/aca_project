@@ -1,9 +1,18 @@
 # Edits to existing gem5 files
 
-Every edit to a file that exists in upstream gem5 v25.1.0.1, with the reason. New files (ndc_* / NDC* / policy_manager*) are not listed here.
+Every edit to a file that exists in upstream gem5 v25.1.0.1, with the reason. New files (`policy_manager.*`, `PolicyManager.py`, `configs/ndc/*`, `ndc_*` / `NDC*`) are not listed.
 
-| File | Change | Why | Phase |
+| File | Change | Why | Phase / commit |
 |---|---|---|---|
-| (none yet) | | | |
+| `.gitignore` | rules for m5out*/, `__pycache__`/, ndc_runs/, ndc_logs/, checkpoints, disk images | keep outputs out of git | 0 / commit 1 |
+| `src/mem/SConscript` | register `PolicyManager.py` (SimObject + `Policy` enum), `policy_manager.cc`, debug flag `PolicyManager` | build the ported manager (same as ISPASS'23 SConscript, without DCacheCtrl/DRAMAlloyInterface/DecodePkt) | 1 |
+| `src/mem/physical.cc` | memories outside the address map that are null get no backing store (`continue` before the interleave check) | re-applies the ISPASS'23 change; v25 would allocate a host buffer for each timing-only HBM/DDR device and `fatal` on interleaved ones | 1 |
 
-Planned for Phase 1: `src/mem/SConscript` (register PolicyManager), `src/mem/physical.cc` (skip the backing store for null memories outside the address map; this re-applies the ISPASS'23 change).
+Changes to the imported model files (not upstream files, listed for review):
+
+| File | Change | Why |
+|---|---|---|
+| `src/mem/policy_manager.hh`, `.cc` | `Stats::` → `statistics::` (36×) | namespace removed in v23.0 |
+| `src/mem/policy_manager.hh` | `QueuedResponsePort(name, &_polMan, queue)` → `QueuedResponsePort(name, queue)`; `RequestPort(name, &_polMan)` → `RequestPort(name)` | owner argument removed (QueuedResponsePort) / deprecated (RequestPort) in v25 |
+
+Planned for Phase 2, one commit each: port dispatch by side instead of by name; HBM interfaces with their own correct range; device addresses instead of raw physical addresses to the HBM; tag width from configured sizes (not `addr_size` 64); classic-cache packets (writebacks without response, CleanEvict).

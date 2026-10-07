@@ -116,6 +116,11 @@ PhysicalMemory::PhysicalMemory(const std::string& _name,
                     "Skipping memory %s that is not in global address map\n",
                     m->name());
 
+            // null memories need no backing store (ISPASS'23 DRAM cache:
+            // its timing-only devices are null and outside the map)
+            if (m->isNull())
+                continue;
+
             // sanity check
             fatal_if(m->getAddrRange().interleaved(),
                      "Memory %s that is not in the global address map cannot "
