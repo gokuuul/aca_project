@@ -183,6 +183,10 @@ class PolicyManager : public AbstractMemory
 
     std::unordered_set<Addr> isInWriteQueue;
 
+    /** Holds the last writeback that needed no response until the next
+     *  one arrives (as in MemCtrl). */
+    std::unique_ptr<Packet> pendingDelete;
+
     struct tagMetaStoreEntry
     {
       // DRAM cache related metadata

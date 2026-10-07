@@ -1555,8 +1555,7 @@ PolicyManager::accessAndRespond(PacketPtr pkt, Tick static_latency)
     access(pkt);
 
     // turn packet around to go back to requestor if response expected
-    assert(needsResponse);
-    //if (needsResponse) {
+    if (needsResponse) {
         // access already turned the packet into a response
         assert(pkt->isResponse());
         // response_time consumes the static latency and is charged also
@@ -1571,12 +1570,13 @@ PolicyManager::accessAndRespond(PacketPtr pkt, Tick static_latency)
         // queue the packet in the response queue to be sent out after
         // the static latency has passed
         port.schedTimingResp(pkt, response_time);
-    //}
-    // else {
-    //     // @todo the packet is going to be deleted, and the MemPacket
-    //     // is still having a pointer to it
-    //     pendingDelete.reset(pkt);
-    // }
+    } else {
+        // A classic-cache writeback (WritebackDirty/WritebackClean) needs
+        // no response: free it later, as MemCtrl does. The ORB keeps its
+        // own copy of the request (made without data in
+        // handleRequestorPkt), so nothing points into this packet.
+        pendingDelete.reset(pkt);
+    }
 
     DPRINTF(PolicyManager, "Done\n");
 
