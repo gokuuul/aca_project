@@ -1773,7 +1773,11 @@ PolicyManager::countFarWr()
 AddrRangeList
 PolicyManager::getAddrRanges()
 {
-    return farReqPort.getAddrRanges();
+    // the manager's own range (interleaved when there is one manager per
+    // DRAM cache channel), not the ranges behind its far port: several
+    // managers share one main memory, and the original returned
+    // farReqPort.getAddrRanges(), so each claimed all of it
+    return {getAddrRange()};
 }
 
 // Set index and tag come from the cache-line address, whatever the
