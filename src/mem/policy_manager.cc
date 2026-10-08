@@ -628,6 +628,13 @@ PolicyManager::locMemRecvTimingResp(PacketPtr pkt)
             handleDirtyCacheLine(orbEntry);
         }
         orbEntry->locRdExit = curTick();
+        // longest DRAM cache read, issue -> data back: shows whether the
+        // HBM controller's row-hit cap (max_accesses_per_row) starves a
+        // read (decision Q15)
+        const Tick rd_lat = orbEntry->locRdExit - orbEntry->locRdIssued;
+        if (rd_lat > polManStats.maxLocRdLatency.value()) {
+            polManStats.maxLocRdLatency = rd_lat;
+        }
     }
     else {
         assert(pkt->isWrite());
@@ -2028,6 +2035,9 @@ PolicyManager::PolicyManagerStats::PolicyManagerStats(PolicyManager &_polMan)
     ADD_STAT(totNumRespBackpressure, statistics::units::Count::get(),
             "Requests refused because ORB entries plus queued responses "
             "reached the ORB size"),
+    ADD_STAT(maxLocRdLatency, statistics::units::Tick::get(),
+            "Longest DRAM cache (local) read, from sending it to the DRAM "
+            "cache controller until its data returned"),
     ADD_STAT(totNumCRBFull,
             "Total number of packets conflicted yet couldn't "
             "enter confBuffer"),
