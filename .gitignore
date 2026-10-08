@@ -51,3 +51,6 @@ cpt.*/
 *.qcow2
 nohup.out
 /util/m5/build/
+
+# project documents: kept locally, not tracked
+ndc_docs/
