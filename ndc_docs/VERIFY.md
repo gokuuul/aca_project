@@ -263,3 +263,32 @@ What I changed:
 - The T2.3 test now uses one generator per channel. That is a test-harness choice, and it removes the artificial single-port bottleneck.
 
 Proposed fix, waiting for your OK (Q16): count the responses waiting in the manager's port queue towards the ORB limit, so the manager stops accepting requests when responses back up, as `MemCtrl` does.
+
+### T2.2 unloaded latency (pointer chase, SE mode, one O3 core at 3.2 GHz)
+
+- Command: `python3 ndc_tests/t22_latency.py`. Binary `ndc_tests/src/pchase.c` (gcc -O2 -static), config `configs/ndc/ndc_se.py`, output in `ndc_runs/t22/`.
+- Method: each case runs K and 2K dependent loads after one warm-up pass. latency = (ticks(2K) − ticks(K)) / K. The stats differences confirm that the extra K loads were all served by the intended level (1.000 per load in every case).
+- Configured parts:
+  - core, L1 and L2: L1 tag = data = 4 cycles; L2 12 cycles; response_latency 1 at each cache; `L2XBar` frontend 1, response 1;
+  - system crossbar (`SystemXBar`): frontend 3, forward 4, snoop-filter lookup 1, response 2 cycles;
+  - manager: frontend 10 ns + backend 10 ns, added when it responds; a miss is answered after frontend + 2 × backend = 30 ns (`policy_manager.cc`);
+  - each `MemCtrl` / `HBMCtrl`: gem5's default static frontend 10 ns + backend 10 ns;
+  - link: bridge 30 ns each way;
+  - HBM3 row hit: tCL 7.5 + the line's second 32 B burst at tCCD_L 2.5 (same bank) + tBURST 1.25 = 11.25 ns;
+  - DDR4 row conflict: tRP + tRCD + tCL + tBURST = 15 + 15 + 15 + 2.5 = 47.5 ns; DDR4 row hit: 15 + 2.5 = 17.5 ns.
+
+| Case | Footprint / pattern | Expected = sum of parts | Measured | Result |
+|---|---|---|---|---|
+| L1 hit | 16 KiB cycle | 4 (L1) + 1 (core) = **5 cycles** | **5.0 cycles** (1.56 ns) | PASS |
+| L2 hit | 128 KiB cycle (LRU: every L1 access misses) | 4 (L1) + 1 (L2XBar) + 12 (L2) + 1 (L2 resp) + 1 (L2XBar resp) + 1 (L1 resp) + 1 (core) = **21 cycles** | **21.0 cycles** (6.57 ns) | PASS |
+| DRAM cache hit | 16 MiB cycle | L1 1.25 + L2XBar + L2 4.07 + crossbar 2.50 + HBMCtrl 20 + HBM3 row hit 11.25 + manager 20 + responses ~1.6 + core 0.3 = **~61.0 ns** | **61.0 ns** between consecutive requests in a trace (`ndc_runs/t22/trace3`); **66.0 ns** average (211 cycles) | PASS |
+| DRAM cache miss | pairs 1 GiB apart (same set) | 1.25 + 4.07 + 2.50 + tag read (HBMCtrl 20 + HBM 18.75) + bridge 30 + DDR4 ctrl 20 + DDR4 row conflict 47.5 + bridge 30 + manager 30 + responses ~1.9 = **~206 ns** | **206.8 ns** average (662 cycles); 206.3 ns between two traced misses (`ndc_runs/t22/trace4`) | PASS |
+| main memory, no DRAM cache | 16 MiB cycle | 1.25 + 4.07 + 2.50 + bridge 30 + DDR4 ctrl 20 + DDR4 row hit 17.5 + bridge 30 + ~1.9 = **~107 ns** + occasional row misses | **109.65 ns** (351 cycles) | PASS |
+
+Notes:
+- **DRAM cache hit, 66.0 vs 61.0 ns.** Every 64 lines the chase enters a new 4 KiB page, so there is a TLB miss and a page walk whose page-table reads also miss the L2. On top of that, the HBM closes the row after 16 accesses (`max_accesses_per_row`, Q15). These average to about +5 ns. The traced steady-state path is the pure hit latency.
+- **DRAM cache miss.** A and B are 1 GiB apart, so they are in the same DDR4 bank but different rows: every far read is a row conflict. That is the worst case for DDR4.
+- **Some misses take ~500 ns** (trace4). Their tag read waits behind a drain of queued fill writes. `HBMCtrl` does at least 64 writes per switch, and writes to the same bank group are spaced by tCCD_L_WR = 10 ns, the 4 × tCCD_L value (Q14). They are rare in this test; the average stays at the clean value.
+- **A traced read answered from the HBM controller's write queue** (`servicedByWrQ`, 10 ns) appears in a 1 MiB-footprint trace, because the line's fill was still queued. The 16 MiB measurement is not affected: each fill is 262,144 accesses old.
+
+**T2.2: PASS.**
