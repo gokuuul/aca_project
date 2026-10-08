@@ -12,9 +12,10 @@
 #     cores for the rest (verification, exit). Not back to KVM: in the
 #     first T2.4 attempt every guest that went O3 -> KVM hung (VERIFY.md);
 #   - when the run script ends (hypercall 3) the simulation ends.
-# OpenMP threads sleep instead of spinning while they wait
-# (OMP_WAIT_POLICY=passive): with libgomp's default spinning, idle threads
-# multiply the instructions O3 has to simulate.
+# OpenMP keeps libgomp's default wait policy (spin, then sleep). With
+# OMP_WAIT_POLICY=passive (sleep at once) the second T2.4 attempt crawled:
+# waking threads relies on inter-processor interrupts, and three O3 cores
+# ran for 1.6 s of guest time at ~1% IPC (VERIFY.md, T2.4).
 # The guest output (verification lines) is in <outdir>/board.pc.com_1.device.
 #
 # Disk image: ndc_runs/images/ndc-ubuntu-24.04-gap-npb.img (a copy of the
@@ -74,8 +75,7 @@ args = parser.parse_args()
 suite, bench = args.workload.split(":")
 # what the guest runs (as user gem5, via gem5-bridge readfile)
 common = ("echo NDC_GUEST_MEMORY $(grep MemTotal /proc/meminfo); "
-          "echo NDC_GUEST_CPUS $(nproc); export OMP_NUM_THREADS=8; "
-          "export OMP_WAIT_POLICY=passive; ")
+          "echo NDC_GUEST_CPUS $(nproc); export OMP_NUM_THREADS=8; ")
 if suite == "npb":
     script = (common + "export LD_LIBRARY_PATH=/home/gem5/npb/lib; "
               f"/home/gem5/npb/bin/{bench}.x")
