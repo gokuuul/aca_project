@@ -952,7 +952,10 @@ MemCtrl::processNextReqEvent(MemInterface* mem_intr,
                 // not done draining until in PWR_IDLE state
                 // ensuring all banks are closed and
                 // have exited low power states
+                // (all queues of the controller: an HBMCtrl's other
+                // pseudo-channel may still hold requests)
                 if (drainState() == DrainState::Draining &&
+                    !totalWriteQueueSize && !totalReadQueueSize &&
                     respQEmpty() && allIntfDrained()) {
 
                     DPRINTF(Drain, "MemCtrl controller done draining\n");

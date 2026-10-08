@@ -251,6 +251,7 @@ class HBMCtrl : public MemCtrl
 
     virtual void init() override;
     virtual void startup() override;
+    DrainState drain() override;
     virtual void drainResume() override;
 
 

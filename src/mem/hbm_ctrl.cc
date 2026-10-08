@@ -460,6 +460,21 @@ HBMCtrl::verifyMultiCmd(Tick cmd_tick, Tick max_cmds_per_burst,
     return cmd_at;
 }
 
+DrainState
+HBMCtrl::drain()
+{
+    DrainState state = MemCtrl::drain();
+    // MemCtrl::drain() only restarts the first pseudo-channel's scheduler;
+    // writes waiting below the threshold in the second one would otherwise
+    // never be issued
+    if (state == DrainState::Draining && pc1Int->writeQueueSize &&
+        !nextReqEventPC1.scheduled()) {
+        DPRINTF(Drain, "Scheduling nextReqEventPC1 from drain\n");
+        schedule(nextReqEventPC1, curTick());
+    }
+    return state;
+}
+
 void
 HBMCtrl::drainResume()
 {
