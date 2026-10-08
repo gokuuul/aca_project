@@ -28,6 +28,7 @@
 
 #include "mem/policy_manager.hh"
 
+#include "base/cast.hh"
 #include "base/trace.hh"
 #include "debug/PolicyManager.hh"
 #include "debug/Drain.hh"
@@ -395,9 +396,13 @@ PolicyManager::processLocMemReadEvent()
     assert(orbEntry->state == locMemRead);
     assert(!orbEntry->issued);
 
-    PacketPtr rdLocMemPkt = getPacket(pktLocMemRead.front(),
+    // the DRAM cache is addressed by the line's slot in the cache; the
+    // ORB key travels with the packet
+    PacketPtr rdLocMemPkt = getPacket(locDeviceAddr(pktLocMemRead.front()),
                                    blockSize,
                                    MemCmd::ReadReq);
+    rdLocMemPkt->pushSenderState(
+        new LocMemSenderState(pktLocMemRead.front()));
 
     if (locReqPort.sendTimingReq(rdLocMemPkt)) {
         DPRINTF(PolicyManager, "loc mem read is sent : %lld\n", rdLocMemPkt->getAddr());
@@ -409,6 +414,7 @@ PolicyManager::processLocMemReadEvent()
     } else {
         DPRINTF(PolicyManager, "loc mem read sending failed: %lld\n", rdLocMemPkt->getAddr());
         retryLocMemRead = true;
+        delete rdLocMemPkt->popSenderState();
         delete rdLocMemPkt;
         polManStats.failedLocRdPort++;
     }
@@ -427,9 +433,11 @@ PolicyManager::processLocMemWriteEvent()
     assert(orbEntry->state == locMemWrite);
     assert(!orbEntry->issued);
 
-    PacketPtr wrLocMemPkt = getPacket(pktLocMemWrite.front(),
+    PacketPtr wrLocMemPkt = getPacket(locDeviceAddr(pktLocMemWrite.front()),
                                    blockSize,
                                    MemCmd::WriteReq);
+    wrLocMemPkt->pushSenderState(
+        new LocMemSenderState(pktLocMemWrite.front()));
 
     if (locReqPort.sendTimingReq(wrLocMemPkt)) {
         DPRINTF(PolicyManager, "loc mem write is sent : %lld\n", wrLocMemPkt->getAddr());
@@ -441,6 +449,7 @@ PolicyManager::processLocMemWriteEvent()
     } else {
         DPRINTF(PolicyManager, "loc mem write sending failed: %lld\n", wrLocMemPkt->getAddr());
         retryLocMemWrite = true;
+        delete wrLocMemPkt->popSenderState();
         delete wrLocMemPkt;
         polManStats.failedLocWrPort++;
     }
@@ -526,7 +535,12 @@ bool
 PolicyManager::locMemRecvTimingResp(PacketPtr pkt)
 {
     DPRINTF(PolicyManager, "locMemRecvTimingResp : %lld\n", pkt->getAddr());
-    auto orbEntry = ORB.at(pkt->getAddr());
+    // the packet carries the device address; the ORB key came with it
+    auto sender_state =
+        safe_cast<LocMemSenderState *>(pkt->popSenderState());
+    const Addr orb_key = sender_state->orbKey;
+    delete sender_state;
+    auto orbEntry = ORB.at(orb_key);
 
     if (pkt->isRead()) {
         assert(orbEntry->state == waitingLocMemReadResp);
@@ -552,9 +566,9 @@ PolicyManager::locMemRecvTimingResp(PacketPtr pkt)
     // handleNextState functions, reason: it's possible that orbEntry may be
     // deleted and updated, which will not be reflected here in the scope of
     // current lines since it's been read at line #475.
-    setNextState(ORB.at(pkt->getAddr()));
+    setNextState(ORB.at(orb_key));
 
-    handleNextState(ORB.at(pkt->getAddr()));
+    handleNextState(ORB.at(orb_key));
 
     delete pkt;
 
@@ -1767,20 +1781,33 @@ PolicyManager::getAddrRanges()
 // offset width, so a sub-line request landed in a different set than a
 // full-line request to the same line, and checkDirty() looked at another
 // entry than checkHitOrMiss(): its dirty victim was never written back.)
+// When several managers interleave the address space (e.g. one per HBM
+// channel, chosen by PA[13:12]), index and tag come from the manager's
+// local address, with the interleave bits removed, so every set is used.
 Addr
 PolicyManager::returnIndexDC(Addr request_addr)
 {
+    Addr local_addr = getAddrRange().removeIntlvBits(request_addr);
     int index_bits = ceilLog2(dramCacheSize/blockSize);
     int block_bits = ceilLog2(blockSize);
-    return bits(request_addr, block_bits + index_bits-1, block_bits);
+    return bits(local_addr, block_bits + index_bits-1, block_bits);
 }
 
 Addr
 PolicyManager::returnTagDC(Addr request_addr)
 {
+    Addr local_addr = getAddrRange().removeIntlvBits(request_addr);
     int index_bits = ceilLog2(dramCacheSize/blockSize);
     int block_bits = ceilLog2(blockSize);
-    return bits(request_addr, addrSize-1, (index_bits+block_bits));
+    return bits(local_addr, addrSize-1, (index_bits+block_bits));
+}
+
+// Direct-mapped: the line lives in slot <index> of the DRAM cache, so its
+// device address is index x line size, in [0, dram_cache_size).
+Addr
+PolicyManager::locDeviceAddr(Addr request_addr)
+{
+    return returnIndexDC(request_addr) << ceilLog2(blockSize);
 }
 
 void

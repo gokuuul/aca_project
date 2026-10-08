@@ -182,6 +182,14 @@ class PolicyManager : public AbstractMemory
 
     std::unordered_set<Addr> isInWriteQueue;
 
+    /** Carries the ORB key (the request's address) on a packet sent to
+     *  the DRAM cache, whose address is the device address of the line. */
+    struct LocMemSenderState : public Packet::SenderState
+    {
+        explicit LocMemSenderState(Addr key) : orbKey(key) {}
+        const Addr orbKey;
+    };
+
     /** Holds the last writeback that needed no response until the next
      *  one arrives (as in MemCtrl). */
     std::unique_ptr<Packet> pendingDelete;
@@ -373,6 +381,7 @@ class PolicyManager : public AbstractMemory
 
     Addr returnIndexDC(Addr pkt_addr);
     Addr returnTagDC(Addr pkt_addr);
+    Addr locDeviceAddr(Addr pkt_addr);
 
     // port management
     void locMemRecvReqRetry();
