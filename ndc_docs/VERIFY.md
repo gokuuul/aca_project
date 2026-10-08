@@ -220,3 +220,46 @@ The ISPASS'23 system now uses device addresses and the correct per-pseudo-channe
 | write-only miss dirty | 13.11 | 13.24 | ~14.6 |
 
 The cases move by between −6% and +2%. That is expected: the HBM now sees each line at its cache slot, so bank, row and column patterns differ. The access mix is still 100% of the intended type in every case. **PASS** (with the explained deviation, as before).
+
+### T2.3 bandwidth (Table III memory)
+
+- Command: `python3 ndc_tests/t23_bandwidth.py`. Config `configs/ndc/ndc_traffic.py`; output in `ndc_runs/t23/`. Reads only, 100 µs measured.
+- Peaks: 32 bit × 6.4 Gb/s = 25.6 GB/s per pseudo-channel, 51.2 per channel, 204.8 for all four; DDR4 64 bit × 3.2 Gb/s = 25.6.
+- Gate: ≥ 90% of peak. The margin allows for HBM3 refresh (tRFC/tREFI = 260 ns / 3.9 µs = 6.7%) and row switches. `dc_ch` must be within 2% of `hbm_ch`, and the DRAM-cache cases must have 0 misses.
+
+| Target | What | GB/s | Peak | % | Result |
+|---|---|---|---|---|---|
+| hbm_pc | one HBM3 pseudo-channel, direct | 23.77 | 25.6 | 92.8 | PASS |
+| hbm_ch | one HBM3 channel, direct | 47.53 | 51.2 | 92.8 | PASS |
+| dc_ch | read hits through manager 0 only (74,396 hits, 0 misses) | 47.52 | 51.2 | 92.8 | PASS (= hbm_ch: the manager costs no bandwidth) |
+| dc_all | read hits, 4 managers, one generator each (297,584 hits, 0 misses) | 190.08 | 204.8 | 92.8 | PASS |
+| ddr4_banks | DDR4 behind the 60 ns link, gem5 DRAM generator over 16 banks | 24.55 | 25.6 | 95.9 | PASS |
+| ddr4 | same, one linear stream | 15.67 | 25.6 | 61.2 | reported |
+
+- Why the linear DDR4 stream is low: it stays in one bank of one bank group for each 8 KiB row, so reads are tCCD_L = 5 ns apart (12.8 GB/s, checked in a `DRAM` debug trace). Bank-group overlap at row ends lifts it to 15.7.
+- The row-hit rate of 15/16 everywhere comes from gem5's `max_accesses_per_row` = 16 (A2.6, Q15).
+- **T2.3: PASS.**
+
+### T2.5 interleaving across the four managers
+
+- Command: `python3 ndc_tests/t25_interleave.py`. Output in `ndc_runs/t25/`, run time 7.5 min.
+- Method: generator i reads every line of [0, 1 GiB) with PA[13:12] = i. That is one warm-up pass, then exactly one measured pass.
+- Expected: every measured read hits, i.e. 1 GiB / 64 B = 16,777,216 hits (4,194,304 per manager) and 0 misses. Without interleave-bit removal (P2-6), 3/4 would miss.
+- Actual: 4 × 4,194,304 hits and 0 misses. **PASS.**
+
+### Finding F2.2 (open): the manager does not limit responses waiting in its queue
+
+The packet-queue safety check fired in an early version of `dc_all`, where one generator drove all four managers: `packet_queue.cc:122: panic: Packet queue system.memory.managers0.port-RespPacketQueue has grown beyond 1024 packets`. That was 2.7 µs into the measured window (`ndc_runs/f22_dc_all_2us.log`; stats from a 2 µs window in `ndc_runs/f22/dc_all_2us`).
+
+Why it fired:
+- The crossbar's response layer to that single generator was 100% busy but delivered only 98 GB/s, about 2 cycles per 64 B response at 3.2 GHz.
+- In the same 2 µs, the managers accepted ~207 GB/s of requests: 6,475, all hits.
+- The ORBs never filled (average occupancy ~111 of 128), because the manager frees an ORB entry as soon as its response is queued (`accessAndRespond`).
+- `MemCtrl`, by contrast, counts waiting responses in its queue-full test (`readQueueFull` uses `respQueue.size()`).
+- So when the requestor side is slower than the HBM, the manager's response queue grows without bound. This is the check the ISPASS'23 tree had disabled (CORE_FILE_DIFF row 13).
+
+What I changed:
+- The check stays on and the model is unchanged (your rule).
+- The T2.3 test now uses one generator per channel. That is a test-harness choice, and it removes the artificial single-port bottleneck.
+
+Proposed fix, waiting for your OK (Q16): count the responses waiting in the manager's port queue towards the ORB limit, so the manager stops accepting requests when responses back up, as `MemCtrl` does.

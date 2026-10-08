@@ -1,0 +1,210 @@
+# Memory systems of the NDC paper's Table III (Phase 2), as gem5 standard
+# library memory components, so a board sees them as plain 2 GiB memory.
+#
+# DRAMCacheMemory (the DRAM cache is the L3):
+#
+#   board memory ports (one per HBM3 channel, interleaved on PA[13:12])
+#     -> 4 x PolicyManager   (direct-mapped baseline; 256 MiB of cache each)
+#          loc_req_port -> HBMCtrl: 2 x HBM3_6400_1x32 pseudo-channels
+#          far_req_port -> far_xbar
+#     far_xbar -> Bridge (30 ns each way: 60 ns round trip) -> DDR4-3200
+#
+# NoCacheMemory (reference system without a DRAM cache):
+#
+#   board memory port -> Bridge (30 ns each way) -> DDR4-3200
+#
+# Where the data lives: in DRAMCacheMemory the managers own the backing
+# store of main memory (they are in the address map), and the HBM and DDR4
+# interfaces are timing-only (null), as in ISPASS'23 (ASSUMPTIONS A2.2).
+# In NoCacheMemory the DDR4 interface owns it.
+
+import os
+import sys
+from typing import List, Sequence, Tuple
+
+from m5.objects import (
+    AddrRange,
+    Bridge,
+    HBMCtrl,
+    MemCtrl,
+    NoncoherentXBar,
+    PolicyManager,
+    Port,
+)
+
+from gem5.components.boards.abstract_board import AbstractBoard
+from gem5.components.memory.abstract_memory_system import (
+    AbstractMemorySystem,
+)
+from gem5.utils.override import overrides
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from ndc_dram import DDR4_3200_8x8, HBM3_6400_1x32
+
+GiB = 1024 ** 3
+MiB = 1024 ** 2
+
+
+def _size(s):
+    """'2GiB' / '256MiB' / int -> bytes"""
+    if isinstance(s, int):
+        return s
+    for unit, mult in (("GiB", GiB), ("MiB", MiB)):
+        if s.endswith(unit):
+            return int(s[: -len(unit)]) * mult
+    raise ValueError(s)
+
+
+def _add_far_link(owner, link_delay, mem_range):
+    """Bridge (link_delay each way) into a DDR4-3200 controller. The bridge
+    buffers hold 128 requests/responses, more than the ~40 in flight needed
+    to cover 25.6 GB/s over a ~100 ns round trip, so they never limit
+    bandwidth."""
+    owner.far_bridge = Bridge(delay=link_delay, req_size=128, resp_size=128,
+                              ranges=[mem_range])
+    owner.far_mem_ctrl = MemCtrl()                  # FR-FCFS by default
+    owner.far_mem_ctrl.dram = DDR4_3200_8x8(range=mem_range)
+    owner.far_bridge.mem_side_port = owner.far_mem_ctrl.port
+
+
+class DRAMCacheMemory(AbstractMemorySystem):
+    """Table III memory: 1 GiB DRAM cache over 4 HBM3-6400 channels (one
+    PolicyManager per channel, chosen by PA[13:12]), then a 60 ns
+    round-trip link to 2 GiB of DDR4-3200."""
+
+    def __init__(self, size="2GiB", cache_size="1GiB", channels=4,
+                 channel_bits=(12, 13), policy="CascadeLakeNoPartWrs",
+                 link_delay="30ns"):
+        super().__init__()
+        self._size = _size(size)
+        self._cache_size = _size(cache_size)
+        self._channels = channels
+        self._channel_bits = list(channel_bits)
+        assert len(self._channel_bits) == (channels - 1).bit_length(), \
+            "need log2(channels) interleave bits"
+        self._link_delay = link_delay
+        chan_cache = self._cache_size // channels
+
+        self.managers = [
+            PolicyManager(
+                dram_cache_size=f"{chan_cache}B",
+                loc_mem_policy=policy,
+                # ISPASS'23 values, not in the NDC paper (NDC_TASK Sec. 5)
+                orb_max_size=128,
+                crb_max_size=32,
+                static_frontend_latency="10ns",
+                static_backend_latency="10ns",
+                # HBM3 numbers for the atomic-mode latency estimate only
+                tRP="7.5ns", tRCD_RD="7.5ns", tRL="7.5ns",
+            )
+            for _ in range(channels)
+        ]
+        # one HBM3 channel per manager: two pseudo-channels splitting the
+        # channel's device range [0, chan_cache) on address bit 6 (the bit
+        # HBMCtrl uses, hbm_ctrl.cc:229)
+        self.loc_mem_ctrls = [
+            HBMCtrl(
+                dram=HBM3_6400_1x32(
+                    range=AddrRange(0, size=chan_cache, masks=[1 << 6],
+                                    intlvMatch=0),
+                    in_addr_map=False, null=True),
+                dram_2=HBM3_6400_1x32(
+                    range=AddrRange(0, size=chan_cache, masks=[1 << 6],
+                                    intlvMatch=1),
+                    in_addr_map=False, null=True),
+            )
+            for _ in range(channels)
+        ]
+        for mgr, hbm in zip(self.managers, self.loc_mem_ctrls):
+            mgr.loc_req_port = hbm.port
+
+        # shared path to main memory: a crossbar without latency of its
+        # own (the link latency is all in the bridge), wide enough
+        # (64 B/cycle) not to limit 25.6 GB/s
+        self.far_xbar = NoncoherentXBar(width=64, frontend_latency=0,
+                                        forward_latency=0,
+                                        response_latency=0)
+        for mgr in self.managers:
+            mgr.far_req_port = self.far_xbar.cpu_side_ports
+
+    @overrides(AbstractMemorySystem)
+    def incorporate_memory(self, board: AbstractBoard) -> None:
+        pass
+
+    @overrides(AbstractMemorySystem)
+    def get_mem_ports(self) -> Sequence[Tuple[AddrRange, Port]]:
+        return [(mgr.range, mgr.port) for mgr in self.managers]
+
+    @overrides(AbstractMemorySystem)
+    def get_memory_controllers(self) -> List:
+        return self.managers
+
+    @overrides(AbstractMemorySystem)
+    def get_mem_interfaces(self) -> List:
+        # the managers own the backing store of main memory
+        return self.managers
+
+    @overrides(AbstractMemorySystem)
+    def get_size(self) -> int:
+        return self._size
+
+    @overrides(AbstractMemorySystem)
+    def set_memory_range(self, ranges: List[AddrRange]) -> None:
+        if len(ranges) != 1 or ranges[0].size() != self._size:
+            raise Exception("DRAMCacheMemory needs one range of its size")
+        self._range = ranges[0]
+        # manager i owns the lines whose PA[13:12] == i (NDC_TASK Sec. 5)
+        masks = [1 << b for b in self._channel_bits]
+        for i, mgr in enumerate(self.managers):
+            mgr.range = AddrRange(self._range.start, size=self._size,
+                                  masks=masks, intlvMatch=i)
+        # the DDR4 behind the link holds no data here (the managers do)
+        _add_far_link(self, self._link_delay, self._range)
+        self.far_mem_ctrl.dram.null = True
+        self.far_mem_ctrl.dram.in_addr_map = False
+        self.far_xbar.mem_side_ports = self.far_bridge.cpu_side_port
+
+    @overrides(AbstractMemorySystem)
+    def get_uninterleaved_range(self) -> List[AddrRange]:
+        return [self._range]
+
+
+class NoCacheMemory(AbstractMemorySystem):
+    """Reference system: no DRAM cache; a 60 ns round-trip link to 2 GiB of
+    DDR4-3200."""
+
+    def __init__(self, size="2GiB", link_delay="30ns"):
+        super().__init__()
+        self._size = _size(size)
+        self._link_delay = link_delay
+
+    @overrides(AbstractMemorySystem)
+    def incorporate_memory(self, board: AbstractBoard) -> None:
+        pass
+
+    @overrides(AbstractMemorySystem)
+    def get_mem_ports(self) -> Sequence[Tuple[AddrRange, Port]]:
+        return [(self._range, self.far_bridge.cpu_side_port)]
+
+    @overrides(AbstractMemorySystem)
+    def get_memory_controllers(self) -> List:
+        return [self.far_mem_ctrl]
+
+    @overrides(AbstractMemorySystem)
+    def get_mem_interfaces(self) -> List:
+        return [self.far_mem_ctrl.dram]
+
+    @overrides(AbstractMemorySystem)
+    def get_size(self) -> int:
+        return self._size
+
+    @overrides(AbstractMemorySystem)
+    def set_memory_range(self, ranges: List[AddrRange]) -> None:
+        if len(ranges) != 1 or ranges[0].size() != self._size:
+            raise Exception("NoCacheMemory needs one range of its size")
+        self._range = ranges[0]
+        _add_far_link(self, self._link_delay, self._range)
+
+    @overrides(AbstractMemorySystem)
+    def get_uninterleaved_range(self) -> List[AddrRange]:
+        return [self._range]
