@@ -269,6 +269,27 @@ TEST(NDCDevice, DecisionsReadTheStoredBytes)
     EXPECT_EQ(f.dev.read(l, out, way), NDCDevice::ReadResult::Miss);
 }
 
+TEST(NDCDevice, RowStorageIsWhatDecisionsRead)
+{
+    // NDC_TASK Sec. 7.1: one function gives a row's data and metadata
+    // bytes; bits flipped through it change the next decision and data.
+    Fixture f;
+    uint8_t in[64], out[64];
+    int way;
+    NDCLocation l = f.line(9);
+    Fixture::fill(in, 0x00);
+    f.dev.write(l, in, true, way);
+    NDCDevice::RowStorage s = f.dev.rowStorage(l.bg, l.bank, l.row);
+    EXPECT_EQ(s.dataBytes, 1024u);
+    EXPECT_EQ(s.metadataBytes, 16u * 4);
+    EXPECT_EQ(s.data, f.dev.dataStore() + f.dev.dataOffset(l, 0));
+    s.data[way * 64 + 5] ^= 0x10;                   // flip a data bit
+    ASSERT_EQ(f.dev.read(l, out, way), NDCDevice::ReadResult::Hit);
+    EXPECT_EQ(out[5], 0x10);
+    s.metadata[way * 4 + 0] ^= 0x01;                // flip a tag bit
+    EXPECT_EQ(f.dev.read(l, out, way), NDCDevice::ReadResult::Miss);
+}
+
 TEST(NDCDevice, FunctionalAndWriteback)
 {
     Fixture f;

@@ -77,6 +77,18 @@ class NDCDRAMInterface : public DRAMInterface
     void setNDCCtrl(const NDCHBMCtrl *c) { ndcCtrl = c; }
 
     NDCDevice &device() { return *dev; }
+
+    /** NDC_TASK Sec. 7.1: data and metadata bytes of a DRAM row, given as
+     *  gem5 sees it at an ACT (its bank number, bank * bank_groups + bank
+     *  group, and row) in this interface's channel and pseudo-channel. A
+     *  RowHammer/RowPress model flips bits through this, not through the
+     *  (null) backing store. */
+    NDCDevice::RowStorage
+    rowStorage(unsigned gem5_bank, uint64_t row)
+    {
+        return dev->rowStorage(gem5_bank % map.bankGroups(),
+                               gem5_bank / map.bankGroups(), row);
+    }
     const NDCAddrMap &addrMap() const { return map; }
     unsigned vbEntries() const { return vbSize; }
 

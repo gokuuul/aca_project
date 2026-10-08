@@ -147,6 +147,27 @@ class NDCDevice
 
     // --- metadata and data locations (NDC_TASK Sec. 7.1) ----------------
 
+    /** The stored bytes of one DRAM row of this pseudo-channel. */
+    struct RowStorage
+    {
+        uint8_t *data;              ///< ways x 64 B of every set in the row
+        uint64_t dataBytes;         ///< = the row size (1 KiB)
+        uint8_t *metadata;          ///< 4 B per way: tag (16 bit LE), V|D
+        uint64_t metadataBytes;     ///< = ways x halves x 4
+    };
+
+    /**
+     * NDC_TASK Sec. 7.1: THE function that gives the data and metadata
+     * bytes of any (bank group, bank in group, row) of this pseudo-channel
+     * (the channel and pseudo-channel are the device instance). Every
+     * decision reads these bytes, so a bit flipped through the returned
+     * pointers (a later RowHammer/RowPress model) changes later hits,
+     * misses, victims and data. NDC8: the row's two half-row sets are
+     * adjacent, so both ranges stay contiguous. The per-way offsets below
+     * index into the same storage.
+     */
+    RowStorage rowStorage(unsigned bg, unsigned bank, uint64_t row);
+
     /** Byte offset of way @p way of the set in the data store. */
     uint64_t dataOffset(const NDCLocation &loc, unsigned way) const;
     /** Byte offset of the metadata of way @p way of the set. */

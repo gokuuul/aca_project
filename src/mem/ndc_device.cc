@@ -64,6 +64,27 @@ NDCDevice::dataOffset(const NDCLocation &loc, unsigned way) const
     return map.setInPC(loc) * map.setBytes() + uint64_t(way) * LINE;
 }
 
+NDCDevice::RowStorage
+NDCDevice::rowStorage(unsigned bg, unsigned bank, uint64_t row)
+{
+    panic_if(bg >= map.bankGroups() || bank >= map.banksPerGroup() ||
+             row >= map.rowsPerBank(), "NDCDevice: no row %d/%d/%d", bg,
+             bank, row);
+    NDCLocation loc;
+    loc.pc = pc;
+    loc.bg = bg;
+    loc.bank = bank;
+    loc.row = row;
+    loc.half = 0;           // the row's first set; the others follow it
+    RowStorage s;
+    s.data = &data[dataOffset(loc, 0)];
+    s.dataBytes = uint64_t(map.halves()) * map.setBytes();
+    s.metadata = &metadata[metadataOffset(loc, 0)];
+    s.metadataBytes = uint64_t(map.halves()) * map.ways() *
+                      METADATA_BYTES_PER_WAY;
+    return s;
+}
+
 uint64_t
 NDCDevice::metadataOffset(const NDCLocation &loc, unsigned way) const
 {
