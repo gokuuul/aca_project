@@ -390,6 +390,14 @@ PolicyManager::recvTimingReq(PacketPtr pkt)
 void
 PolicyManager::processLocMemReadEvent()
 {
+    // gem5 port protocol: after a refused request, send nothing on this
+    // port until it calls recvReqRetry. Wait with the other queue; the
+    // retry restarts both.
+    if (retryLocMemRead || retryLocMemWrite) {
+        retryLocMemRead = true;
+        return;
+    }
+
     // sanity check for the chosen packet
     auto orbEntry = ORB.at(pktLocMemRead.front());
     assert(orbEntry->validEntry);
@@ -427,6 +435,14 @@ PolicyManager::processLocMemReadEvent()
 void
 PolicyManager::processLocMemWriteEvent()
 {
+    // gem5 port protocol: after a refused request, send nothing on this
+    // port until it calls recvReqRetry. Wait with the other queue; the
+    // retry restarts both.
+    if (retryLocMemWrite || retryLocMemRead) {
+        retryLocMemWrite = true;
+        return;
+    }
+
     // sanity check for the chosen packet
     auto orbEntry = ORB.at(pktLocMemWrite.front());
     assert(orbEntry->validEntry);
@@ -462,6 +478,14 @@ PolicyManager::processLocMemWriteEvent()
 void
 PolicyManager::processFarMemReadEvent()
 {
+    // gem5 port protocol: after a refused request, send nothing on this
+    // port until it calls recvReqRetry. Wait with the other queue; the
+    // retry restarts both.
+    if (retryFarMemRead || retryFarMemWrite) {
+        retryFarMemRead = true;
+        return;
+    }
+
     // sanity check for the chosen packet
     auto orbEntry = ORB.at(pktFarMemRead.front());
     assert(orbEntry->validEntry);
@@ -494,6 +518,14 @@ PolicyManager::processFarMemReadEvent()
 void
 PolicyManager::processFarMemWriteEvent()
 {
+    // gem5 port protocol: after a refused request, send nothing on this
+    // port until it calls recvReqRetry. Wait with the other queue; the
+    // retry restarts both.
+    if (retryFarMemWrite || retryFarMemRead) {
+        retryFarMemWrite = true;
+        return;
+    }
+
     PacketPtr wrFarMemPkt = getPacket(pktFarMemWrite.front().second->getAddr(),
                                       blockSize,
                                       MemCmd::WriteReq);
