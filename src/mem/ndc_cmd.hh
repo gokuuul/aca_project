@@ -89,6 +89,11 @@ struct NDCCmd : public Extension<Packet, NDCCmd>
     Tick issueTick = 0;
     /** Bursts of this command that have issued so far. */
     unsigned burstsIssued = 0;
+    /** Bursts this command was split into (set when it is queued). */
+    unsigned bursts = 0;
+    /** WR: tick the scheduler first found no credit for it (MaxTick: it
+     *  never waited); for the credit-wait statistic. */
+    Tick creditWaitStart = MaxTick;
 
     std::unique_ptr<ExtensionBase>
     clone() const override

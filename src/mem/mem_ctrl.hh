@@ -343,8 +343,8 @@ class MemCtrl : public qos::MemCtrl
      * eventually go to
      * @return if all the read pkts are already serviced by wrQ
      */
-    bool addToReadQueue(PacketPtr pkt, unsigned int pkt_count,
-                        MemInterface* mem_intr);
+    virtual bool addToReadQueue(PacketPtr pkt, unsigned int pkt_count,
+                                MemInterface* mem_intr);
 
     /**
      * Decode the incoming pkt, create a mem_pkt and push to the
@@ -357,8 +357,8 @@ class MemCtrl : public qos::MemCtrl
      * @param mem_intr The memory interface this pkt will
      * eventually go to
      */
-    void addToWriteQueue(PacketPtr pkt, unsigned int pkt_count,
-                         MemInterface* mem_intr);
+    virtual void addToWriteQueue(PacketPtr pkt, unsigned int pkt_count,
+                                 MemInterface* mem_intr);
 
     /**
      * Actually do the burst based on media specific access function.

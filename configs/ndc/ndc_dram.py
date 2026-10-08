@@ -24,7 +24,10 @@
 #                           RD->WR: tRTW + tBURST; WR->RD: tBURST + tWTR
 # so tRTW is the extra RD->WR command gap beyond one burst.
 
-from m5.objects import DRAMInterface
+from m5.objects import (
+    DRAMInterface,
+    NDCDRAMInterface,
+)
 
 
 class HBM3_6400_1x32(DRAMInterface):
@@ -93,6 +96,19 @@ class HBM3_6400_1x32(DRAMInterface):
     tREFI = "3.9us"                           # [JESD238 Table 93 via R2]
     tXP = "8ns"                               # [gem5 HBM2]
     tXS = "216ns"                             # [gem5 HBM2]
+
+
+class NDC_HBM3_6400_1x32(NDCDRAMInterface):
+    """The same HBM3-6400 pseudo-channel with the NDC device logic. Every
+    value is copied from HBM3_6400_1x32 below, so the baseline and NDC use
+    the same HBM3 settings (NDC_TASK Sec. 5); the NDC-only ones are the
+    ndc_* parameters of NDCDRAMInterface."""
+
+
+for _name, _value in HBM3_6400_1x32._values.items():
+    setattr(NDC_HBM3_6400_1x32, _name, _value)
+# the cache bytes live in the NDC device (assumption A3.5)
+NDC_HBM3_6400_1x32.null = True
 
 
 class DDR4_3200_8x8(DRAMInterface):
