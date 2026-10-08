@@ -29,7 +29,7 @@ GEM5 = os.path.join(REPO, "build/X86/gem5.opt")
 CONFIG = os.path.join(REPO, "configs/ndc/ndc_se.py")
 SRC = os.path.join(REPO, "ndc_tests/src/pchase.c")
 BIN = os.path.join(REPO, "ndc_runs/bin/pchase")
-CYCLE_PS = 312.5                                    # 3.2 GHz
+CYCLE_PS = 313    # gem5 rounds the 3.2 GHz period to 313 ps (T2.1)
 
 KIB, MIB = 1024, 1024 ** 2
 # name, memory, mode, footprint, K

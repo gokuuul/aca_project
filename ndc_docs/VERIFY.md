@@ -291,4 +291,54 @@ Notes:
 - **Some misses take ~500 ns** (trace4). Their tag read waits behind a drain of queued fill writes. `HBMCtrl` does at least 64 writes per switch, and writes to the same bank group are spaced by tCCD_L_WR = 10 ns, the 4 × tCCD_L value (Q14). They are rare in this test; the average stays at the clean value.
 - **A traced read answered from the HBM controller's write queue** (`servicedByWrQ`, 10 ns) appears in a 1 MiB-footprint trace, because the line's fill was still queued. The 16 MiB measurement is not affected: each fill is 262,144 accesses old.
 
+Clock note (from T2.1): gem5 ticks are 1 ps, so "3.2 GHz" is a 313 ps period, i.e. 3.1949 GHz. The cycle numbers above were converted with 312.5 ps; with 313 ps they become L1 4.99, L2 20.99, DRAM-cache hit 210.8, miss 660.7, no-DRAM-cache 350.3 cycles. The ns values are unaffected. `t22_latency.py` now uses 313 ps.
+
 **T2.2: PASS.**
+
+### T2.1 Table III checklist
+
+- Command: `python3 ndc_tests/t21_checklist.py`. Without `--config` it runs a short 8-core SE simulation of the Table III system, then reads its `config.ini` (`ndc_runs/t21/se8/config.ini`).
+- Result: **every checked Section 5 value matches. PASS.**
+
+| Group | What was checked |
+|---|---|
+| cores | 8 × X86 O3; 8-wide fetch/decode/rename/dispatch/issue/writeback/commit; ROB 192. gem5 defaults listed: LQ 32, SQ 32, 256 integer and 256 float physical registers, TournamentBP |
+| L1I, L1D, L2 | 8 private copies each: 32 KiB / 32 KiB / 256 KiB, 8-way, hit 4 / 4 / 12 cycles, **no prefetcher** |
+| no SRAM L3, no walk cache | no other caches exist |
+| system crossbar | point of coherency, snoop filter present |
+| DRAM cache | 4 managers; 1 GiB in total; manager i has range `0:2GiB` masks 4096/8192 match i (PA[13:12] = i); policy CascadeLakeNoPartWrs; ORB 128, CRB 32; 10 + 10 ns; **`always_hit` = `always_dirty` = false** (Q10) |
+| HBM3 | 8 pseudo-channels of 128 MiB: tCK 0.625, tBURST 1.25, tCCD_L 2.5, tCL = tRCD = tRP = 7.5 ns; 1 KiB rows; 16 banks / 4 BG; open_adaptive. The other timings are listed (A2.3, A2.4). Timing-only (A2.2). Each pseudo-channel has its own half of [0, 256 MiB), split on bit 6 |
+| DDR4 | 2 GiB, tCK 0.625, tBURST 2.5, tCL = tRCD = tRP = 15 ns, 1 rank, RoRaBaCoCh, FR-FCFS; bridge 30 ns each way |
+| guest view | only the 4 managers are in the address map; memory range `0:2147483648` (2 GiB) |
+| clock | **3.1949 GHz** (313 ps). This is gem5's 1 ps tick resolution, shown and accepted |
+
+The FS board for T2.4 (X86Board) is checked with the same script once it runs (`--config`).
+
+### Phase 1 tests on the final Phase 2 model (after P2-9)
+
+Output in `ndc_runs/p2final_*` and `ndc_logs/p2final_*.log`.
+
+| Test | Result |
+|---|---|
+| T1.4 | PASS (exact Table II) |
+| T1.5 | PASS: no-cache and cached variants, 0 errors |
+| F1.1 regression | PASS: 10,000 dirty misses → 10,000 write-backs, reads and writes |
+| T1.2 | PASS with explained deviation; numbers below |
+
+| Case | Phase 1 | After P2-7 | Final (P2-9) | Paper |
+|---|---|---|---|---|
+| read-only hit | 29.94 | 29.91 | 29.91 | 29.94 |
+| read-only miss clean | 12.82 | 12.23 | 12.15 | ~13.4 |
+| read-only miss dirty | 5.13 | 5.14 | 5.46 | ~13.4 |
+| 67% hit | 21.01 | 20.61 | 20.22 | ~21.6 |
+| 67% miss clean | 13.28 | 12.55 | 12.51 | ~14.2 |
+| 67% miss dirty | 6.49 | 6.61 | 6.44 | ~14.2 |
+| write-only hit | 13.41 | 13.25 | 12.59 | ~14.6 |
+| write-only miss clean | 13.41 | 13.25 | 12.59 | ~14.6 |
+| write-only miss dirty | 13.11 | 13.24 | 12.81 | ~14.6 |
+
+The write cases fell by ~5 percentage points from P2-7 to P2-9. This comes from the port-retry fix (P2-9):
+- After a refusal, the manager now waits for the controller's retry, as the port protocol requires.
+- `HBMCtrl` refuses when the write queue of one pseudo-channel is full and retries when that queue drains. Until then, a write meant for the other pseudo-channel also waits (head-of-line blocking at the manager's single local port).
+- The original re-sent every time new work arrived, which broke the protocol but hid this blocking.
+- P2-8 has no effect with one manager.

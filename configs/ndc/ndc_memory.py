@@ -94,6 +94,11 @@ class DRAMCacheMemory(AbstractMemorySystem):
                 crb_max_size=32,
                 static_frontend_latency="10ns",
                 static_backend_latency="10ns",
+                # oracle knobs: must never be on in Phase 2+ runs (the
+                # T2.1 checklist checks; their uses are commented out in
+                # policy_manager.cc, but always_hit defaults to True)
+                always_hit=False,
+                always_dirty=False,
                 # HBM3 numbers for the atomic-mode latency estimate only
                 tRP="7.5ns", tRCD_RD="7.5ns", tRL="7.5ns",
             )
