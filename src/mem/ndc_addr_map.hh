@@ -133,7 +133,13 @@ class NDCAddrMap
     /** Set number inside the pseudo-channel, 0 .. setsPerPC() - 1. */
     uint64_t setInPC(const NDCLocation &loc) const;
 
+    /** Coordinates of set number @p set_in_pc of pseudo-channel @p pc
+     *  (the inverse of setInPC; the tag is left 0). */
+    NDCLocation setLocation(unsigned pc, uint64_t set_in_pc) const;
+
     unsigned tagBits() const { return lowTagBits + highTagBits; }
+    unsigned bankGroups() const { return p.bankGroups; }
+    unsigned banksPerGroup() const { return p.banksPerGroup; }
     unsigned ways() const { return p.ways; }
     unsigned halves() const { return nHalves; }
     uint64_t rowsPerBank() const { return nRows; }

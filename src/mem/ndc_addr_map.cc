@@ -140,12 +140,10 @@ NDCAddrMap::deviceAddr(const NDCLocation &loc, unsigned way) const
 }
 
 NDCLocation
-NDCAddrMap::decodeDevice(Addr dev) const
+NDCAddrMap::setLocation(unsigned pc, uint64_t s) const
 {
     NDCLocation loc;
-    loc.pc = bits(dev, 6);
-    Addr pc_local = ((dev >> 7) << 6) | (dev & mask(6));
-    uint64_t s = pc_local / setBytes();
+    loc.pc = pc;
     loc.half = s % nHalves;
     s /= nHalves;
     loc.bg = s % p.bankGroups;
@@ -153,6 +151,13 @@ NDCAddrMap::decodeDevice(Addr dev) const
     loc.bank = s % p.banksPerGroup;
     loc.row = s / p.banksPerGroup;
     return loc;
+}
+
+NDCLocation
+NDCAddrMap::decodeDevice(Addr dev) const
+{
+    Addr pc_local = ((dev >> 7) << 6) | (dev & mask(6));
+    return setLocation(bits(dev, 6), pc_local / setBytes());
 }
 
 Addr
