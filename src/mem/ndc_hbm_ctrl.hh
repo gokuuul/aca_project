@@ -133,6 +133,7 @@ class NDCHBMCtrl : public HBMCtrl
 
         statistics::Scalar creditWaitTicks;
         statistics::Scalar creditWaitedWrs;
+        statistics::Scalar creditWaitMax;
         statistics::Scalar creditTurnarounds;
         statistics::Scalar resCreated;
         statistics::Scalar wrResponses;

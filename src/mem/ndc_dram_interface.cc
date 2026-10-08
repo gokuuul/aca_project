@@ -30,9 +30,12 @@
 
 #include <algorithm>
 #include <cstring>
+#include <string>
 
+#include "base/cprintf.hh"
 #include "base/trace.hh"
 #include "debug/NDC.hh"
+#include "debug/NDCBurst.hh"
 #include "mem/ndc_hbm_ctrl.hh"
 
 namespace gem5
@@ -61,6 +64,23 @@ mapParams(const NDCDRAMInterfaceParams &p)
     m.pcBit = p.ndc_pc_bit;
     m.bg0Bit = p.ndc_bg0_bit;
     return m;
+}
+
+/** One-word result for the NDC trace. */
+const char *
+traceResult(NDCCmd::Result r)
+{
+    switch (r) {
+      case NDCCmd::Result::Hit: return "hit";
+      case NDCCmd::Result::VBHit: return "vbhit";
+      case NDCCmd::Result::Miss: return "miss";
+      case NDCCmd::Result::WrHit: return "wrhit";
+      case NDCCmd::Result::WrMissInvalid: return "invalid";
+      case NDCCmd::Result::WrMissClean: return "clean";
+      case NDCCmd::Result::WrMissDirty: return "dirty";
+      case NDCCmd::Result::Rescued: return "rescued";
+      default: return "none";
+    }
 }
 
 bool
@@ -192,6 +212,7 @@ NDCDRAMInterface::decide(MemPacket *mem_pkt, NDCCmd &cmd, Tick cmd_at,
     cmd.decided = true;
     cmd.issueTick = cmd_at;
     const unsigned bg = cmd.loc.bg;
+    uint64_t victim_tag = 0;
 
     if (cmd.kind == NDCCmd::Kind::RD) {
         // NDC Sec. IV-A: tag compare with every way, then the victim
@@ -219,7 +240,7 @@ NDCDRAMInterface::decide(MemPacket *mem_pkt, NDCCmd &cmd, Tick cmd_at,
         // NDC Sec. IV-C: hit way, else victim invalid > clean > dirty; a
         // dirty victim moves to the bank group's victim buffer first
         switch (dev->write(cmd.loc, pkt->getConstPtr<uint8_t>(), cmd.dirty,
-                           cmd.way)) {
+                           cmd.way, &victim_tag)) {
           case NDCDevice::WriteResult::Hit:
             cmd.result = NDCCmd::Result::WrHit;
             ++ndcStats.wrHits;
@@ -245,12 +266,21 @@ NDCDRAMInterface::decide(MemPacket *mem_pkt, NDCCmd &cmd, Tick cmd_at,
             ndcStats.vbOccupancyMax = occ;
     }
 
-    DPRINTF(NDC, "%s pc %d bg %d bank %d row %d half %d tag %#x line %#x "
-            "%s way %d dirty %d vb %d\n", NDCCmd::kindName(cmd.kind),
-            cmd.loc.pc, bg, cmd.loc.bank, cmd.loc.row, cmd.loc.half,
-            cmd.loc.tag, map.lineAddr(cmd.loc),
-            NDCCmd::resultName(cmd.result), cmd.way, cmd.dirty,
-            dev->vbOccupancy(bg));
+    // NDC trace (NDC_TASK Sec. 8, T3.10): one line per command at its
+    // DRAM issue tick; addresses are the manager's local line addresses
+    std::string victim = "-";
+    if (cmd.result == NDCCmd::Result::WrMissClean ||
+        cmd.result == NDCCmd::Result::WrMissDirty) {
+        NDCLocation v = cmd.loc;
+        v.tag = victim_tag;
+        victim = csprintf("%#x/%#x", victim_tag, map.lineAddr(v));
+    }
+    DPRINTF(NDC, "cmd %s at %llu pc %d bg %d bank %d row %d half %d set %d "
+            "tag %#x line %#x result %s way %d dirty %d rowhit %d victim %s "
+            "vb %d\n", NDCCmd::kindName(cmd.kind), cmd_at, cmd.loc.pc, bg,
+            cmd.loc.bank, cmd.loc.row, cmd.loc.half, map.setInPC(cmd.loc),
+            cmd.loc.tag, map.lineAddr(cmd.loc), traceResult(cmd.result),
+            cmd.way, cmd.dirty, row_hit, victim, dev->vbOccupancy(bg));
 }
 
 std::pair<Tick, Tick>
@@ -274,6 +304,9 @@ NDCDRAMInterface::doBurstAccess(MemPacket *mem_pkt, Tick next_burst_at,
         DRAMInterface::doBurstAccess(mem_pkt, next_burst_at, queue);
     noteColumn(bank_ref.bankgr, cmd_at, !mem_pkt->isRead());
 
+    DPRINTF(NDCBurst, "burst %s at %llu line %#x first %d\n",
+            NDCCmd::kindName(cmd->kind), cmd_at, map.lineAddr(cmd->loc),
+            first);
     if (first) {
         decide(mem_pkt, *cmd, cmd_at, row_hit);
         // Q8 (A0.6): optional extra bus beats to send the tag, off by
@@ -359,12 +392,16 @@ NDCDRAMInterface::resBurstAccess(MemPacket *mem_pkt, NDCCmd &cmd,
         cmd.loc = v.loc;
         cmd.result = NDCCmd::Result::Rescued;
         ++ndcStats.resIssued;
-        DPRINTF(NDC, "RES pc %d bg %d bank %d row %d half %d tag %#x "
-                "line %#x victim vb %d\n", cmd.loc.pc, bg, cmd.loc.bank,
-                cmd.loc.row, cmd.loc.half, cmd.loc.tag,
-                map.lineAddr(cmd.loc), dev->vbOccupancy(bg));
+        DPRINTF(NDC, "cmd RES at %llu pc %d bg %d bank %d row %d half %d "
+                "set %d tag %#x line %#x result rescued way -1 dirty 1 "
+                "rowhit 0 victim - vb %d\n", cmd_at, cmd.loc.pc, bg,
+                cmd.loc.bank, cmd.loc.row, cmd.loc.half,
+                map.setInPC(cmd.loc), cmd.loc.tag, map.lineAddr(cmd.loc),
+                dev->vbOccupancy(bg));
     }
 
+    DPRINTF(NDCBurst, "burst RES at %llu line %#x first %d\n", cmd_at,
+            map.lineAddr(cmd.loc), cmd.burstsIssued == 0);
     // NDC_TASK Sec. 7.3: RES latency CL (assumption)
     mem_pkt->readyTime = cmd_at + tRL + tBURST;
     rank_ref.lastBurstTick = cmd_at;

@@ -218,8 +218,11 @@ NDCHBMCtrl::doBurstAccess(MemPacket *mem_pkt, MemInterface *mem_intr)
                      "NDC controller %s: WR issued without a credit", name());
             --credits[pc][bg];
             if (cmd->creditWaitStart != MaxTick) {
-                ndcStats.creditWaitTicks += curTick() - cmd->creditWaitStart;
+                const Tick wait = curTick() - cmd->creditWaitStart;
+                ndcStats.creditWaitTicks += wait;
                 ++ndcStats.creditWaitedWrs;
+                if (wait > ndcStats.creditWaitMax.value())
+                    ndcStats.creditWaitMax = wait;
             }
             // NDC Sec. IV-C: the cache response at CL - 1 + 1.25 ns tells
             // the controller hit/clean (credit back) or dirty (RES)
@@ -311,6 +314,8 @@ NDCHBMCtrl::NDCCtrlStats::NDCCtrlStats(NDCHBMCtrl &ctrl)
                "total time WRs waited for a credit"),
       ADD_STAT(creditWaitedWrs, statistics::units::Count::get(),
                "WRs that waited for a credit"),
+      ADD_STAT(creditWaitMax, statistics::units::Tick::get(),
+               "longest credit wait of a WR"),
       ADD_STAT(creditTurnarounds, statistics::units::Count::get(),
                "bus turns to read because a WR waited for a credit"),
       ADD_STAT(resCreated, statistics::units::Count::get(),

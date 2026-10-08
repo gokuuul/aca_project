@@ -86,3 +86,27 @@ class NDCMap:
         nbanks = self.bank_groups * self.banks_per_group
         b = r % nbanks
         return pc, b % self.bank_groups, b // self.bank_groups, r // nbanks
+
+    def line_addr(self, l):
+        """Local line address of the line with this set and tag (the
+        inverse of map)."""
+        a = (l.pc << 6) | ((l.bg & 1) << 7)
+        a |= (l.tag & ((1 << self.low_tag_bits) - 1)) << 8
+        if self.halves == 2:
+            a |= l.half << 11
+        a |= (l.bg >> 1) << 12
+        a |= l.bank << 13
+        a |= l.row << 15
+        a |= (l.tag >> self.low_tag_bits) << self.index_top
+        return a
+
+
+def phys(local, channel):
+    """Physical address of a manager-local address: channel bits PA[13:12]
+    inserted (NDC_TASK Sec. 5)."""
+    return ((local >> 12) << 14) | (channel << 12) | (local & 0xfff)
+
+
+def local(paddr):
+    """Manager-local address and channel of a physical address."""
+    return ((paddr >> 14) << 12) | (paddr & 0xfff), (paddr >> 12) & 3

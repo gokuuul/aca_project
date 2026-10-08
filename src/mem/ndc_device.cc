@@ -141,7 +141,7 @@ NDCDevice::read(const NDCLocation &loc, uint8_t *out, int &way)
 
 NDCDevice::WriteResult
 NDCDevice::write(const NDCLocation &loc, const uint8_t *in, bool d,
-                 int &way)
+                 int &way, uint64_t *victim_tag)
 {
     way = findWay(loc);
     WriteResult result = WriteResult::Hit;
@@ -165,6 +165,8 @@ NDCDevice::write(const NDCLocation &loc, const uint8_t *in, bool d,
             !invalid.empty() ? invalid : (!clean.empty() ? clean
                                                          : dirty_ways);
         way = cls[pick(cls.size())];
+        if (victim_tag && invalid.empty())
+            *victim_tag = tag(loc, way);
         if (!invalid.empty()) {
             result = WriteResult::MissInvalid;
         } else if (!clean.empty()) {

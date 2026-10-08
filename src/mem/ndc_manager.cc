@@ -208,6 +208,8 @@ NDCManager::recvTimingReq(PacketPtr pkt)
         return false;
     }
 
+    DPRINTF(NDC, "mgr req %s addr %#x size %d%s\n", pkt->cmdString(),
+            pkt->getAddr(), pkt->getSize(), busy ? " (line busy)" : "");
     PacketPtr own = pkt;
     if (pkt->isRead()) {
         ++ndcStats.readReqs;
@@ -420,6 +422,9 @@ NDCManager::locRecvTimingResp(PacketPtr pkt)
     }
 
     const Addr line = victimLine(cmd->loc);
+    DPRINTF(NDC, "mgr resp %s line %#x issued %llu result %s\n",
+            NDCCmd::kindName(cmd->kind), line, cmd->issueTick,
+            NDCCmd::resultName(cmd->result));
     auto it = orb.find(line);
     panic_if(it == orb.end(), "NDC manager %s: response for line %#x "
              "that is not busy", name(), line);

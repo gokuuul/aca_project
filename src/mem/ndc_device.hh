@@ -103,10 +103,11 @@ class NDCDevice
      * invalid, clean, dirty ways, at random inside the class (NDC Sec.
      * IV-C). A dirty victim first moves to the victim buffer.
      * The caller must hold a credit for the bank group (the victim buffer
-     * never overflows; a full buffer panics).
+     * never overflows; a full buffer panics). On a clean or dirty eviction
+     * @p victim_tag (if given) gets the evicted line's tag.
      */
     WriteResult write(const NDCLocation &loc, const uint8_t *in, bool dirty,
-                      int &way);
+                      int &way, uint64_t *victim_tag = nullptr);
 
     /** RES: take the oldest victim of bank group bg's buffer. The line
      *  stays on an in-flight list (seen only by functional accesses and
