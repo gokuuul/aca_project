@@ -81,6 +81,9 @@ class PolicyManager : public AbstractMemory
               polMan(_polMan)
         { }
 
+        /** Responses waiting in this port's queue to be sent. */
+        size_t respQueueSize() const { return queue.size(); }
+
       protected:
 
         Tick recvAtomic(PacketPtr pkt) override
@@ -356,6 +359,11 @@ class PolicyManager : public AbstractMemory
     void processFarMemWriteEvent();
     EventFunctionWrapper farMemWriteEvent;
 
+    /** While a requestor waits for a retry because responses back up,
+     *  check every cycle whether there is room again (F2.2). */
+    void processRespBackpressureEvent();
+    EventFunctionWrapper respBackpressureEvent;
+
     // management functions
     void setNextState(reqBufferEntry* orbEntry);
     void handleNextState(reqBufferEntry* orbEntry);
@@ -439,6 +447,7 @@ class PolicyManager : public AbstractMemory
       statistics::Scalar numWrBacks;
       statistics::Scalar totNumConf;
       statistics::Scalar totNumORBFull;
+      statistics::Scalar totNumRespBackpressure;
       statistics::Scalar totNumCRBFull;
 
       statistics::Scalar maxNumConf;

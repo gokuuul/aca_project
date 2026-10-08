@@ -49,6 +49,10 @@ parser.add_argument("--bytes", type=int, default=0,
                     help="if > 0, measure exactly this many bytes and "
                          "wait for all of them (instead of a time window)")
 parser.add_argument("--no-warmup", action="store_true")
+parser.add_argument("--one-generator", action="store_true",
+                    help="dc_all with a single generator for all channels "
+                         "(its one crossbar port limits the responses: "
+                         "the F2.2 backpressure test)")
 parser.add_argument("--period-ps", type=int, default=250,
                     help="request injection period (250 ps = 256 GB/s "
                          "offered)")
@@ -62,7 +66,7 @@ system.clk_domain = SrcClockDomain(clock="3.2GHz",
                                    voltage_domain=VoltageDomain())
 system.mem_mode = "timing"
 system.cache_line_size = BLOCK
-n_gens = 4 if args.target == "dc_all" else 1
+n_gens = 4 if args.target == "dc_all" and not args.one_generator else 1
 system.generators = [PyTrafficGen(progress_check="1s") for _ in range(n_gens)]
 
 if args.target in ("hbm_pc", "hbm_ch"):
@@ -91,7 +95,7 @@ else:
 region = args.region_mib * 1024 ** 2
 if args.target == "hbm_pc":
     superblock, stride = 64, 128          # device address bit 6 = 0
-elif args.target in ("dc_ch", "dc_all"):
+elif args.target == "dc_ch" or (args.target == "dc_all" and n_gens > 1):
     superblock, stride = 4096, 16384      # PA[13:12] = generator index
 else:
     superblock, stride = BLOCK, BLOCK     # every line

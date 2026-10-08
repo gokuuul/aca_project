@@ -72,6 +72,8 @@ PolicyManager::PolicyManager(const PolicyManagerParams &p):
     locMemWriteEvent([this]{ processLocMemWriteEvent(); }, name()),
     farMemReadEvent([this]{ processFarMemReadEvent(); }, name()),
     farMemWriteEvent([this]{ processFarMemWriteEvent(); }, name()),
+    respBackpressureEvent([this]{ processRespBackpressureEvent(); },
+                          name()),
     polManStats(*this)
 {
     panic_if(orbMaxSize<8, "ORB maximum size must be at least 8.\n");
@@ -366,6 +368,31 @@ PolicyManager::recvTimingReq(PacketPtr pkt)
         return false;
     }
 
+    // An ORB entry is freed as soon as its response is queued, so the
+    // responses still waiting in the port queue count against the ORB
+    // too; otherwise a slow requestor lets that queue grow without bound
+    // (finding F2.2). MemCtrl does the same with its response queue.
+    if (ORB.size() + port.respQueueSize() >= orbMaxSize) {
+
+        DPRINTF(PolicyManager, "Response backpressure: addr %lld\n",
+                pkt->getAddr());
+
+        polManStats.totNumRespBackpressure++;
+
+        retryLLC = true;
+        if (!respBackpressureEvent.scheduled()) {
+            schedule(respBackpressureEvent, clockEdge(Cycles(1)));
+        }
+
+        if (pkt->isRead()) {
+            polManStats.numRdRetry++;
+        }
+        else {
+            polManStats.numWrRetry++;
+        }
+        return false;
+    }
+
     // if none of the above cases happens,
     // add ir to the ORB
     handleRequestorPkt(pkt);
@@ -560,6 +587,21 @@ PolicyManager::processFarMemWriteEvent()
         retryLLCFarMemWr = false;
 
         port.sendRetryReq();
+    }
+}
+
+void
+PolicyManager::processRespBackpressureEvent()
+{
+    // nothing to do if the requestor was already told to retry
+    if (!retryLLC) {
+        return;
+    }
+    if (ORB.size() + port.respQueueSize() < orbMaxSize) {
+        retryLLC = false;
+        port.sendRetryReq();
+    } else {
+        schedule(respBackpressureEvent, clockEdge(Cycles(1)));
     }
 }
 
@@ -1983,6 +2025,9 @@ PolicyManager::PolicyManagerStats::PolicyManagerStats(PolicyManager &_polMan)
             "Total number of packets conflicted on DRAM cache"),
     ADD_STAT(totNumORBFull,
             "Total number of packets ORB full"),
+    ADD_STAT(totNumRespBackpressure, statistics::units::Count::get(),
+            "Requests refused because ORB entries plus queued responses "
+            "reached the ORB size"),
     ADD_STAT(totNumCRBFull,
             "Total number of packets conflicted yet couldn't "
             "enter confBuffer"),
