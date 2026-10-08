@@ -19,6 +19,8 @@ from ndc_memory import DRAMCacheMemory, NDCMemory
 parser = argparse.ArgumentParser()
 parser.add_argument("--memory", choices=["ndc16", "ndc8", "baseline"],
                     default="ndc16")
+parser.add_argument("--ndc-eager-writes", action="store_true",
+                    help="NDC: write every queued WR when idle (A3.12)")
 parser.add_argument("--vb-entries", type=int, default=16,
                     help="NDC victim buffer entries per bank group")
 parser.add_argument("--testers", type=int, default=8)
@@ -50,7 +52,8 @@ if args.memory == "baseline":
     system.memory = DRAMCacheMemory()
 else:
     system.memory = NDCMemory(ways=16 if args.memory == "ndc16" else 8,
-                              vb_entries=args.vb_entries, seed=args.seed)
+                              vb_entries=args.vb_entries, seed=args.seed,
+                              eager_writes=args.ndc_eager_writes)
 system.memory.set_memory_range(system.mem_ranges)
 
 if args.l1_kib > 0:

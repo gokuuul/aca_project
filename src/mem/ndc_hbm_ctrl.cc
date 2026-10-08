@@ -47,12 +47,15 @@ NDCHBMCtrl::NDCHBMCtrl(const NDCHBMCtrlParams &p)
       ndcPC1(dynamic_cast<NDCDRAMInterface *>(pc1Int)),
       resQueued(2, 0),
       resRequestor(p.system->getRequestorId(this, "res")),
+      eagerWrites(p.ndc_eager_writes),
       ndcStats(*this)
 {
     fatal_if(!ndcPC0 || !ndcPC1,
              "NDC controller %s needs two NDCDRAMInterfaces", name());
     fatal_if(!p.ndc_manager, "NDC controller %s needs its manager", name());
     p.ndc_manager->setController(this);
+    if (eagerWrites)
+        writeLowThreshold = 0;          // A3.12: write whenever idle
     // NDC Fig. 12 INIT: one credit counter per victim buffer, at its size
     for (NDCDRAMInterface *intf : {ndcPC0, ndcPC1}) {
         intf->setNDCCtrl(this);
@@ -292,6 +295,38 @@ NDCHBMCtrl::chooseNext(MemPacketQueue &queue, Tick extra_col_delay,
     return ret;
 }
 
+void
+NDCHBMCtrl::processNextReqEvent(MemInterface *mem_intr,
+                                MemPacketQueue &resp_queue,
+                                EventFunctionWrapper &resp_event,
+                                EventFunctionWrapper &next_req_event,
+                                bool &retry_wr_req)
+{
+    // A3.12: gem5 writes only once the write queue passes its threshold
+    // (or while draining). An NDC WR is answered only after it issues, so
+    // a WR that something waits for is written as soon as no read waits.
+    if (!eagerWrites && mem_intr->busStateNext == MemCtrl::READ &&
+        mem_intr->readQueueSize == 0 && mem_intr->writeQueueSize > 0) {
+        for (const auto &queue : writeQueue) {
+            bool urgent = false;
+            for (const MemPacket *p : queue) {
+                if (p->pseudoChannel == mem_intr->pseudoChannel &&
+                    p->pkt->getExtension<NDCCmd>()->urgent) {
+                    urgent = true;
+                    break;
+                }
+            }
+            if (urgent) {
+                mem_intr->busStateNext = MemCtrl::WRITE;
+                ++ndcStats.urgentWriteSwitches;
+                break;
+            }
+        }
+    }
+    HBMCtrl::processNextReqEvent(mem_intr, resp_queue, resp_event,
+                                 next_req_event, retry_wr_req);
+}
+
 bool
 NDCHBMCtrl::allIntfDrained() const
 {
@@ -322,6 +357,8 @@ NDCHBMCtrl::NDCCtrlStats::NDCCtrlStats(NDCHBMCtrl &ctrl)
                "RES commands created (dirty write responses)"),
       ADD_STAT(wrResponses, statistics::units::Count::get(),
                "write responses sent"),
+      ADD_STAT(urgentWriteSwitches, statistics::units::Count::get(),
+               "bus turns to write for a WR something waits for"),
       ADD_STAT(avgCreditWait, statistics::units::Rate<
                    statistics::units::Tick, statistics::units::Count>::get(),
                "average credit wait of the WRs that waited")

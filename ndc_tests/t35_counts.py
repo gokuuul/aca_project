@@ -14,7 +14,12 @@ and every command until the next request belongs to it). A victim-buffer
 hit cannot be forced with a script (the RES is created 8.125 ns after its
 WR and goes first in read mode, a write-to-read turnaround is longer), so
 that row is checked on every VB hit of a MemTest run with the NDC trace
-(ndc_runs/p3/mt_trace16, made by t310_trace_check.py)."""
+(ndc_runs/p3/mt_trace16, made by t310_trace_check.py).
+
+Command counts: runs with ndc_eager_writes (A3.12), since with the default
+write-drain policy a WR that nothing waits for may still be queued when
+the run ends; the counts do not depend on when such a WR issues. The
+default policy is covered by MemTest, T3.10, T3.8/T3.16 and T3.14."""
 
 import collections
 import os
@@ -67,7 +72,7 @@ measure("write miss, dirty", f"W {s(1, 2, 16, 16):#x} 9",
 
 script = setup + ["0 S"] + [f"{GAP} {line}" for _, line, _ in measured] + \
          ["0 S", f"{GAP} S"]
-r = run_script("t35_counts", script)
+r = run_script("t35_counts", script, eager=True)
 c.check(r.errors == 0, "data")
 
 starts = [q[3] for q in r.requests][len(setup):]
@@ -83,7 +88,7 @@ for (name, _, exp), t0, t1 in zip(measured, starts, ends):
     c.check(got == exp, f"{name:22s} {dict(sorted(got.items()))}")
 
 # read hit in the victim buffer, from a MemTest trace
-trace = os.path.join(os.path.dirname(OUT), "mt_trace16", "ndc.trace")
+trace = os.path.join(os.path.dirname(OUT), "mt_trace16_v2", "ndc.trace")
 if not os.path.exists(trace):
     c.check(False, f"VB hits: {trace} missing (run t310_trace_check.py)")
 else:

@@ -204,7 +204,7 @@ class NDCMemory(DRAMCacheMemory):
                  channel_bits=(12, 13), ways=16, vb_entries=16,
                  link_delay="30ns",
                  mem_ctrl_static_latency=DEFAULT_MEM_CTRL_STATIC_LATENCY,
-                 seed=1):
+                 seed=1, eager_writes=False):
         AbstractMemorySystem.__init__(self)
         self._ctrl_latency = mem_ctrl_static_latency
         self._size = _size(size)
@@ -244,6 +244,7 @@ class NDCMemory(DRAMCacheMemory):
         self.loc_mem_ctrls = [
             NDCHBMCtrl(
                 ndc_manager=self.managers[ch],
+                ndc_eager_writes=eager_writes,
                 static_frontend_latency=mem_ctrl_static_latency,
                 static_backend_latency=mem_ctrl_static_latency,
                 dram=ndc_pc(ch, 0),

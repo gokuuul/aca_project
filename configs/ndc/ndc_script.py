@@ -21,6 +21,8 @@ parser.add_argument("--script", required=True)
 parser.add_argument("--memory", choices=["ndc16", "ndc8", "baseline"],
                     default="ndc16")
 parser.add_argument("--vb-entries", type=int, default=16)
+parser.add_argument("--ndc-eager-writes", action="store_true",
+                    help="NDC: write every queued WR when idle (A3.12)")
 parser.add_argument("--max-outstanding", type=int, default=1)
 parser.add_argument("--seed", type=int, default=1)
 parser.add_argument("--dirty-evict-extra-delay", default="0ns")
@@ -44,6 +46,7 @@ else:
     system.memory = NDCMemory(
         ways=16 if args.memory == "ndc16" else 8,
         vb_entries=args.vb_entries, seed=args.seed,
+        eager_writes=args.ndc_eager_writes,
         mem_ctrl_static_latency=args.mem_ctrl_static_latency)
     for ctrl in system.memory.loc_mem_ctrls:
         for intf in (ctrl.dram, ctrl.dram_2):

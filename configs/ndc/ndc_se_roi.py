@@ -51,6 +51,8 @@ from ndc_system import (
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--memory", choices=MEMORY_KINDS, default="ndc16")
+parser.add_argument("--ndc-eager-writes", action="store_true",
+                    help="NDC: write every queued WR when idle (A3.12)")
 parser.add_argument("--vb-entries", type=int, default=16)
 parser.add_argument("--cores", type=int, default=8)
 parser.add_argument("--copies", action="store_true",
@@ -73,7 +75,8 @@ processor = SimpleSwitchableProcessor(starting_core_type=CPUTypes.ATOMIC,
 configure_o3(processor._switchable_cores["switch"])
 
 board = SimpleBoard(clk_freq=CPU_CLOCK, processor=processor,
-                    memory=make_memory(args.memory, args.vb_entries),
+                    memory=make_memory(args.memory, args.vb_entries,
+                     args.ndc_eager_writes),
                     cache_hierarchy=NDCCacheHierarchy())
 binary = os.path.abspath(args.binary)
 board.set_se_binary_workload(BinaryResource(local_path=binary),

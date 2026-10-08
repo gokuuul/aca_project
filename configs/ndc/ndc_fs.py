@@ -40,6 +40,7 @@ from gem5.components.processors.switchable_processor import (
 from gem5.isas import ISA
 from gem5.resources.resource import DiskImageResource, KernelResource
 from gem5.simulate.exit_handler import (
+    AfterBootExitHandler,
     ScheduledExitEventHandler,
     WorkBeginExitHandler,
     WorkEndExitHandler,
@@ -66,6 +67,8 @@ DEFAULT_KERNEL = os.path.expanduser(
 parser = argparse.ArgumentParser()
 parser.add_argument("--memory", choices=MEMORY_KINDS,
                     default="dram_cache")
+parser.add_argument("--ndc-eager-writes", action="store_true",
+                    help="NDC: write every queued WR when idle (A3.12)")
 parser.add_argument("--vb-entries", type=int, default=16,
                     help="NDC victim buffer entries per bank group")
 parser.add_argument("--workload", required=True,
@@ -75,6 +78,13 @@ parser.add_argument("--gapbs-scale", type=int, default=12,
                     help="GAPBS synthetic graph: 2^scale vertices")
 parser.add_argument("--image", default=DEFAULT_IMAGE)
 parser.add_argument("--kernel", default=DEFAULT_KERNEL)
+parser.add_argument("--fast-forward", choices=["kvm", "atomic"],
+                    default="kvm",
+                    help="cores from the end of the boot to the ROI begin "
+                         "(atomic: switch at the after-boot hypercall 2)")
+parser.add_argument("--stop-at-roi-begin", action="store_true",
+                    help="end the simulation at the ROI begin (checks that "
+                         "the ROI begin is seen)")
 parser.add_argument("--debug-at-roi-end", default="",
                     help="debug flags (comma-separated) to enable at the "
                          "ROI end, before the CPU switch (output goes to "
@@ -142,7 +152,8 @@ for core in processor.kvm:
 configure_o3(processor.o3)
 
 board = X86Board(clk_freq=CPU_CLOCK, processor=processor,
-                 memory=make_memory(args.memory, args.vb_entries),
+                 memory=make_memory(args.memory, args.vb_entries,
+                     args.ndc_eager_writes),
                  cache_hierarchy=NDCCacheHierarchy())
 board.set_kernel_disk_workload(
     kernel=KernelResource(local_path=args.kernel),
@@ -173,11 +184,31 @@ def save_checkpoint(simulator):
           f"{m5.curTick()}", flush=True)
 
 
+class AfterBootHandler(AfterBootExitHandler):
+    """--fast-forward atomic: the workload's set-up runs on atomic
+    cores."""
+
+    @overrides(AfterBootExitHandler)
+    def _process(self, simulator) -> None:
+        if args.fast_forward == "atomic" and not args.restore:
+            switch("atomic")
+            print(f"after boot at tick {m5.curTick()}: switched to atomic",
+                  flush=True)
+
+
 class RoiBeginHandler(WorkBeginExitHandler):
     """ROI begin: switch KVM -> O3, then reset the stats."""
 
     @overrides(WorkBeginExitHandler)
+    def _exit_simulation(self) -> bool:
+        return args.stop_at_roi_begin
+
+    @overrides(WorkBeginExitHandler)
     def _process(self, simulator) -> None:
+        if args.stop_at_roi_begin:
+            print(f"ROI begin at tick {m5.curTick()} on {current['cores']}"
+                  " cores: stopping", flush=True)
+            return
         print(f"ROI begin at tick {m5.curTick()}: switching to O3",
               flush=True)
         switch("o3")

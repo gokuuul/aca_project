@@ -80,6 +80,9 @@ class NDCHBMCtrl : public HBMCtrl
 
     bool allIntfDrained() const override;
 
+    /** The manager marked a queued WR of this pseudo-channel urgent. */
+    void urgentWrite(unsigned pc) { kick(pc); }
+
   protected:
     Tick recvAtomic(PacketPtr pkt) override;
 
@@ -93,6 +96,12 @@ class NDCHBMCtrl : public HBMCtrl
     MemPacketQueue::iterator
     chooseNext(MemPacketQueue &queue, Tick extra_col_delay,
                MemInterface *mem_intr) override;
+
+    void processNextReqEvent(MemInterface *mem_intr,
+                             MemPacketQueue &resp_queue,
+                             EventFunctionWrapper &resp_event,
+                             EventFunctionWrapper &next_req_event,
+                             bool &retry_wr_req) override;
 
   private:
     /** Queue the bursts of one 64 B NDC command. */
@@ -126,6 +135,7 @@ class NDCHBMCtrl : public HBMCtrl
     std::vector<unsigned> resQueued;
 
     const RequestorID resRequestor;
+    const bool eagerWrites;
 
     struct NDCCtrlStats : public statistics::Group
     {
@@ -137,6 +147,7 @@ class NDCHBMCtrl : public HBMCtrl
         statistics::Scalar creditTurnarounds;
         statistics::Scalar resCreated;
         statistics::Scalar wrResponses;
+        statistics::Scalar urgentWriteSwitches;
         statistics::Formula avgCreditWait;
     } ndcStats;
 };

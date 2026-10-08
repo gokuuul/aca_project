@@ -39,6 +39,8 @@ class NDCHBMCtrl(HBMCtrl):
     ndc_manager = Param.NDCManager("the NDC manager this channel serves")
 
     # A WR is answered only after it issues (NDC_TASK Sec. 7.3) and its
-    # line stays busy until then, so queued WRs must not wait for the write
-    # queue to pass a threshold: with no read to issue, write (A3.12)
-    write_low_thresh_perc = 0
+    # line stays busy until then. gem5's write-drain policy is kept, but a
+    # WR that something waits for (the manager marks it urgent) is written
+    # as soon as no read is waiting (A3.12). ndc_eager_writes = True writes
+    # every queued WR as soon as no read is waiting (write_low_thresh 0).
+    ndc_eager_writes = Param.Bool(False, "write all WRs when idle (A3.12)")

@@ -17,9 +17,9 @@ from ndc_harness import GEM5, ROOT, Checks
 
 c = Checks("T3.10 trace checker")
 P3 = os.path.join(ROOT, "ndc_runs", "p3")
-runs = [("mt_trace16", ["--memory", "ndc16"], 16),
-        ("mt_trace_ndc8", ["--memory", "ndc8"], 8),
-        ("mt_trace_vb1", ["--memory", "ndc16", "--vb-entries", "1"], 16)]
+runs = [("mt_trace16_v2", ["--memory", "ndc16"], 16),
+        ("mt_trace_ndc8_v2", ["--memory", "ndc8"], 8),
+        ("mt_trace_vb1_v2", ["--memory", "ndc16", "--vb-entries", "1"], 16)]
 procs = []
 for name, args, _ in runs:
     out = os.path.join(P3, name)

@@ -161,6 +161,25 @@ NDCManager::lineBusy(Addr line) const
     return false;
 }
 
+void
+NDCManager::markUrgent(Entry *e)
+{
+    if (e->urgent)
+        return;
+    e->urgent = true;
+    if (e->locWr) {
+        e->locWr->getExtension<NDCCmd>()->urgent = true;
+        ctrl->urgentWrite(e->loc.pc);
+    }
+}
+
+void
+NDCManager::markAllUrgent()
+{
+    for (auto &kv : orb)
+        markUrgent(kv.second);
+}
+
 bool
 NDCManager::canAccept() const
 {
@@ -201,6 +220,9 @@ NDCManager::recvTimingReq(PacketPtr pkt)
     const bool room = busy ? crb.size() < crbMaxSize
                            : orb.size() + port.respQueueSize() < orbMaxSize;
     if (!room) {
+        // only WR responses free ORB entries: do not let them wait
+        if (!busy)
+            markAllUrgent();
         retryReq = true;
         ++ndcStats.refusedReqs;
         if (!retryCheckEvent.scheduled())
@@ -228,6 +250,11 @@ NDCManager::recvTimingReq(PacketPtr pkt)
     if (busy) {
         crb.push_back(own);
         ++ndcStats.crbWaits;
+        auto it = orb.find(line);
+        if (it != orb.end())
+            markUrgent(it->second);
+        else
+            markAllUrgent();        // waits for a free ORB entry
     } else {
         startRequest(own);
     }
@@ -343,6 +370,15 @@ NDCManager::finish(Entry *e)
         it = crb.erase(it);
         startRequest(p);
     }
+    // what is still in the CRB waits for a line (its WR) or for an ORB
+    // entry (any WR)
+    for (PacketPtr p : crb) {
+        auto it = orb.find(lineOf(p->getAddr()));
+        if (it != orb.end())
+            markUrgent(it->second);
+        else
+            markAllUrgent();
+    }
     checkDrain();
 }
 
@@ -361,6 +397,7 @@ NDCManager::makeLocPacket(Entry *e, NDCCmd::Kind kind)
     cmd->loc = e->loc;
     if (kind == NDCCmd::Kind::WR) {
         cmd->dirty = e->dirty;
+        cmd->urgent = e->urgent;
         pkt->setData(e->data);
         e->locWr = pkt;
         ++ndcStats.locWRs;

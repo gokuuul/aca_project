@@ -94,6 +94,10 @@ struct NDCCmd : public Extension<Packet, NDCCmd>
     /** WR: tick the scheduler first found no credit for it (MaxTick: it
      *  never waited); for the credit-wait statistic. */
     Tick creditWaitStart = MaxTick;
+    /** WR: something waits for this WR's response (a request for its line
+     *  in the manager's CRB, or a full ORB): the controller must not leave
+     *  it in its write queue below the write threshold. */
+    bool urgent = false;
 
     std::unique_ptr<ExtensionBase>
     clone() const override

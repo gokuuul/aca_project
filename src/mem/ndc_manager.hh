@@ -180,6 +180,8 @@ class NDCManager : public AbstractMemory
         /** That WR packet while the controller holds it (a functional
          *  write must update it too). */
         PacketPtr locWr = nullptr;
+        /** Something waits for this line's WR (A3.12). */
+        bool urgent = false;
         /** Functional writes that arrived while the line's data was on
          *  its way (RD or far read in flight): newer than that data, so
          *  laid on top of it when it arrives. */
@@ -194,6 +196,11 @@ class NDCManager : public AbstractMemory
     Tick recvAtomic(PacketPtr pkt);
     void recvFunctional(PacketPtr pkt);
 
+    /** Something waits for this line's last command: its WR must not
+     *  stay queued below the controller's write threshold (A3.12). */
+    void markUrgent(Entry *e);
+    /** No ORB entry is free: every WR in flight is urgent. */
+    void markAllUrgent();
     /** The line is in the ORB or a request to it waits in the CRB. */
     bool lineBusy(Addr line) const;
     /** Make the line busy and send its first command. */

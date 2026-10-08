@@ -128,9 +128,13 @@ class Run:
 
 
 def run_script(name, lines, memory="ndc16", max_outstanding=1,
-               vb_entries=16, trace=True, extra=(), flags="NDC"):
+               vb_entries=16, trace=True, extra=(), flags="NDC",
+               eager=False):
     """Write the script, run gem5, return a Run. extra: arguments of
-    ndc_script.py; flags: gem5 debug flags of the trace."""
+    ndc_script.py; flags: gem5 debug flags of the trace; eager: NDC writes
+    every queued WR when idle (A3.12), for tests that count commands: with
+    the default policy a WR nothing waits for may still be queued when
+    the run ends."""
     outdir = os.path.join(OUT, name)
     os.makedirs(outdir, exist_ok=True)
     script = os.path.join(outdir, "script.txt")
@@ -142,7 +146,9 @@ def run_script(name, lines, memory="ndc16", max_outstanding=1,
     cmd += [os.path.join(ROOT, "configs", "ndc", "ndc_script.py"),
             "--script", script, "--memory", memory,
             "--max-outstanding", str(max_outstanding),
-            "--vb-entries", str(vb_entries)] + list(extra)
+            "--vb-entries", str(vb_entries)] + list(extra) + \
+           (["--ndc-eager-writes"] if eager and memory != "baseline"
+            else [])
     p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     with open(os.path.join(outdir, "gem5.log"), "w") as f:
         f.write(p.stdout + p.stderr)

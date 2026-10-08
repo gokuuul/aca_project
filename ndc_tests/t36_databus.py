@@ -7,7 +7,12 @@ Run 1: read 2048 new lines (cold cache): bytes read on the HBM data bus
 = 0; bytes written = fills x 64.
 Run 2: first fill 64 sets with dirty lines (writes), then one read miss
 per set, which evicts a dirty line (a second miss would evict the clean
-line just filled): bytes read on the data bus = RES x 64."""
+line just filled): bytes read on the data bus = RES x 64.
+
+Command counts: runs with ndc_eager_writes (A3.12), since with the default
+write-drain policy a WR that nothing waits for may still be queued when
+the run ends; the counts do not depend on when such a WR issues. The
+default policy is covered by MemTest, T3.10, T3.8/T3.16 and T3.14."""
 
 from ndc_harness import Checks, NDCMap, line_in, run_script
 
@@ -25,7 +30,7 @@ def bus(r):
 lines = [0x08000000 + i * 64 for i in range(2048)]
 r = run_script("t36_cold", [f"0 R {a:#x} 0" for a in lines] +
                ["20000000 S"],
-               max_outstanding=32, trace=False)
+               max_outstanding=32, trace=False, eager=True)
 rd, wr = bus(r)
 misses = r.dev_stat("rdMisses")
 c.check(r.errors == 0 and misses == 2048, f"cold: {int(misses)} RD misses")
@@ -55,8 +60,8 @@ for bg, bank, row in sets:
 script += ["20000000 S"]
 r1 = run_script("t36_dirty_writes",
                 script[:len(sets) * 16] + ["0 S", "20000000 S"],
-                max_outstanding=32, trace=False)
-r = run_script("t36_dirty", script, max_outstanding=32, trace=False)
+                max_outstanding=32, trace=False, eager=True)
+r = run_script("t36_dirty", script, max_outstanding=32, trace=False, eager=True)
 rd, wr = bus(r)
 res = r.dev_stat("resIssued")
 c.check(r.errors == 0 and res == len(sets),

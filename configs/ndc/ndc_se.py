@@ -29,6 +29,8 @@ from ndc_system import (
 parser = argparse.ArgumentParser()
 parser.add_argument("--memory", choices=MEMORY_KINDS,
                     default="dram_cache")
+parser.add_argument("--ndc-eager-writes", action="store_true",
+                    help="NDC: write every queued WR when idle (A3.12)")
 parser.add_argument("--vb-entries", type=int, default=16,
                     help="NDC victim buffer entries per bank group")
 parser.add_argument("--cores", type=int, default=1)
@@ -43,7 +45,8 @@ processor = SimpleProcessor(cpu_type=cpu_type, num_cores=args.cores,
 configure_o3(processor)
 
 board = SimpleBoard(clk_freq=CPU_CLOCK, processor=processor,
-                    memory=make_memory(args.memory, args.vb_entries),
+                    memory=make_memory(args.memory, args.vb_entries,
+                     args.ndc_eager_writes),
                     cache_hierarchy=NDCCacheHierarchy())
 board.set_se_binary_workload(
     BinaryResource(local_path=os.path.abspath(args.binary)),
