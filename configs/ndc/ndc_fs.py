@@ -1,6 +1,6 @@
 # Full-system run on the Table III system (Phase 2, T2.4; Phase 4 later).
 #
-#   gem5.opt configs/ndc/ndc_fs.py --memory dram_cache|none \
+#   gem5.opt configs/ndc/ndc_fs.py --memory dram_cache|ndc16|ndc8|none \
 #       --workload npb:bt.S | gapbs:bc [--gapbs-scale 12]
 #
 # Boot Ubuntu 24.04 with 8 KVM cores (no perf counters: usePerf=False),
@@ -24,6 +24,7 @@
 # x86-linux-kernel-6.8.0-52-generic.
 
 import argparse
+from pathlib import Path
 import os
 import sys
 
@@ -39,6 +40,7 @@ from gem5.components.processors.switchable_processor import (
 from gem5.isas import ISA
 from gem5.resources.resource import DiskImageResource, KernelResource
 from gem5.simulate.exit_handler import (
+    ScheduledExitEventHandler,
     WorkBeginExitHandler,
     WorkEndExitHandler,
 )
@@ -50,6 +52,7 @@ from ndc_system import (
     CPU_CLOCK,
     NDCCacheHierarchy,
     configure_o3,
+    MEMORY_KINDS,
     make_memory,
 )
 
@@ -61,8 +64,10 @@ DEFAULT_KERNEL = os.path.expanduser(
     "~/.cache/gem5/x86-linux-kernel-6.8.0-52-generic-1.0.0")
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--memory", choices=["dram_cache", "none"],
+parser.add_argument("--memory", choices=MEMORY_KINDS,
                     default="dram_cache")
+parser.add_argument("--vb-entries", type=int, default=16,
+                    help="NDC victim buffer entries per bank group")
 parser.add_argument("--workload", required=True,
                     help="npb:<bench>.<class> (e.g. npb:bt.S) or "
                          "gapbs:<kernel> (e.g. gapbs:bc)")
@@ -70,6 +75,23 @@ parser.add_argument("--gapbs-scale", type=int, default=12,
                     help="GAPBS synthetic graph: 2^scale vertices")
 parser.add_argument("--image", default=DEFAULT_IMAGE)
 parser.add_argument("--kernel", default=DEFAULT_KERNEL)
+parser.add_argument("--debug-at-roi-end", default="",
+                    help="debug flags (comma-separated) to enable at the "
+                         "ROI end, before the CPU switch (output goes to "
+                         "--debug-file)")
+parser.add_argument("--checkpoint-at-roi-end", default="",
+                    help="after the switch at the ROI end, save a "
+                         "checkpoint in this directory and go on (T3.11)")
+parser.add_argument("--checkpoint-after-roi-begin", type=int, default=0,
+                    help="ticks after the ROI begin: there switch O3 -> "
+                         "atomic and save the checkpoint given by "
+                         "--checkpoint-at-roi-end (a checkpoint after a "
+                         "detailed run that does not depend on the ROI-end "
+                         "hypercall, which O3 sometimes misses)")
+parser.add_argument("--restore", default="",
+                    help="restore this checkpoint (taken with "
+                         "--checkpoint-at-roi-end) and run on to the end "
+                         "on the atomic cores")
 parser.add_argument("--after-roi", choices=["atomic", "kvm"],
                     default="atomic",
                     help="cores after the ROI; 'kvm' only to study the "
@@ -82,18 +104,20 @@ common = ("echo NDC_GUEST_MEMORY $(grep MemTotal /proc/meminfo); "
           "echo NDC_GUEST_CPUS $(nproc); export OMP_NUM_THREADS=8; ")
 if suite == "npb":
     script = (common + "export LD_LIBRARY_PATH=/home/gem5/npb/lib; "
-              f"/home/gem5/npb/bin/{bench}.x")
+              f"/home/gem5/npb/bin/{bench}.x; sleep 1")
 elif suite == "gapbs":
     script = (common +
-              f"/home/gem5/gapbs/bin/{bench} -g {args.gapbs_scale} -n 1 -v")
+              f"/home/gem5/gapbs/bin/{bench} -g {args.gapbs_scale} -n 1 -v; "
+              "sleep 1")
 else:
     raise ValueError(args.workload)
 
 class KvmO3AtomicProcessor(SwitchableProcessor):
     """8 cores in three switchable sets: KVM (boot, set-up), O3 (ROI),
-    atomic (after the ROI). Starts on KVM."""
+    atomic (after the ROI). Starts on KVM, or on atomic for a restore."""
 
-    def __init__(self, num_cores=8):
+    def __init__(self, num_cores=8, starting_cores="kvm"):
+        self._starting = starting_cores
         def cores(cpu_type):
             return [SimpleCore(cpu_type=cpu_type, core_id=i, isa=ISA.X86)
                     for i in range(num_cores)]
@@ -102,21 +126,23 @@ class KvmO3AtomicProcessor(SwitchableProcessor):
             switchable_cores={"kvm": cores(CPUTypes.KVM),
                               "o3": cores(CPUTypes.O3),
                               "atomic": cores(CPUTypes.ATOMIC)},
-            starting_cores="kvm")
+            starting_cores=starting_cores)
 
     def incorporate_processor(self, board) -> None:
         super().incorporate_processor(board=board)
         # KVM with classic caches: the caches are bypassed while on KVM
-        board.set_mem_mode(MemMode.ATOMIC_NONCACHING)
+        board.set_mem_mode(MemMode.ATOMIC_NONCACHING if self._starting ==
+                           "kvm" else MemMode.ATOMIC)
 
 
-processor = KvmO3AtomicProcessor()
+processor = KvmO3AtomicProcessor(
+    starting_cores="atomic" if args.restore else "kvm")
 for core in processor.kvm:
     core.core.usePerf = False           # perf counters are not available
 configure_o3(processor.o3)
 
 board = X86Board(clk_freq=CPU_CLOCK, processor=processor,
-                 memory=make_memory(args.memory),
+                 memory=make_memory(args.memory, args.vb_entries),
                  cache_hierarchy=NDCCacheHierarchy())
 board.set_kernel_disk_workload(
     kernel=KernelResource(local_path=args.kernel),
@@ -125,7 +151,26 @@ board.set_kernel_disk_workload(
     # makes the kernel panic: root fs not found)
     disk_device="/dev/sda",
     readfile_contents=script,
+    checkpoint=Path(args.restore) if args.restore else None,
 )
+
+
+# cores in use now: 'kvm', 'o3' or 'atomic'
+current = {"cores": "atomic" if args.restore else "kvm"}
+
+
+def switch(to):
+    if current["cores"] != to:
+        processor.switch_to_processor(to)
+        current["cores"] = to
+
+
+def save_checkpoint(simulator):
+    # gem5 drains, then calls memWriteback() (the NDC writes its dirty
+    # lines to main memory) before writing the checkpoint
+    simulator.save_checkpoint(args.checkpoint_at_roi_end)
+    print(f"checkpoint saved in {args.checkpoint_at_roi_end} at tick "
+          f"{m5.curTick()}", flush=True)
 
 
 class RoiBeginHandler(WorkBeginExitHandler):
@@ -135,8 +180,31 @@ class RoiBeginHandler(WorkBeginExitHandler):
     def _process(self, simulator) -> None:
         print(f"ROI begin at tick {m5.curTick()}: switching to O3",
               flush=True)
-        processor.switch_to_processor("o3")
+        switch("o3")
         m5.stats.reset()
+        if args.checkpoint_after_roi_begin:
+            simulator.set_hypercall_relative_max_ticks(
+                args.checkpoint_after_roi_begin, "NDC checkpoint point")
+
+
+class CheckpointPointHandler(ScheduledExitEventHandler):
+    """--checkpoint-after-roi-begin: switch O3 -> atomic, save the
+    checkpoint, go on."""
+
+    @overrides(ScheduledExitEventHandler)
+    def _process(self, simulator) -> None:
+        print(f"checkpoint point at tick {m5.curTick()}: switching to "
+              "atomic", flush=True)
+        m5.stats.dump()
+        for flag in filter(None, args.debug_at_roi_end.split(",")):
+            m5.debug.flags[flag].enable()
+        switch("atomic")
+        print(f"switched to atomic at tick {m5.curTick()}", flush=True)
+        save_checkpoint(simulator)
+
+    @overrides(ScheduledExitEventHandler)
+    def _exit_simulation(self) -> bool:
+        return False
 
 
 class RoiEndHandler(WorkEndExitHandler):
@@ -147,9 +215,16 @@ class RoiEndHandler(WorkEndExitHandler):
         print(f"ROI end at tick {m5.curTick()}: dumping stats, "
               f"switching to {args.after_roi}", flush=True)
         m5.stats.dump()
-        processor.switch_to_processor(args.after_roi)
+        for flag in filter(None, args.debug_at_roi_end.split(",")):
+            m5.debug.flags[flag].enable()
+        if current["cores"] != "o3":
+            print(f"already on {current['cores']}", flush=True)
+            return
+        switch(args.after_roi)
         print(f"switched to {args.after_roi} at tick {m5.curTick()}",
               flush=True)
+        if args.checkpoint_at_roi_end and not args.checkpoint_after_roi_begin:
+            save_checkpoint(simulator)
 
 
 simulator = Simulator(board=board)

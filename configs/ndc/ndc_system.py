@@ -23,7 +23,7 @@ from gem5.isas import ISA
 from gem5.utils.override import overrides
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from ndc_memory import DRAMCacheMemory, NoCacheMemory
+from ndc_memory import DRAMCacheMemory, NDCMemory, NoCacheMemory
 
 CPU_CLOCK = "3.2GHz"                     # NDC Table III
 
@@ -103,10 +103,17 @@ class NDCCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
             self._setup_io_cache(board)
 
 
-def make_memory(kind):
-    """'dram_cache' (Table III, baseline policy) or 'none' (reference)."""
+MEMORY_KINDS = ["dram_cache", "ndc16", "ndc8", "none"]
+
+
+def make_memory(kind, vb_entries=16):
+    """'dram_cache' (Table III, baseline policy), 'ndc16' / 'ndc8'
+    (Native DRAM Cache, Phase 3) or 'none' (reference)."""
     if kind == "dram_cache":
         return DRAMCacheMemory()
+    if kind in ("ndc16", "ndc8"):
+        return NDCMemory(ways=16 if kind == "ndc16" else 8,
+                         vb_entries=vb_entries)
     if kind == "none":
         return NoCacheMemory()
     raise ValueError(kind)

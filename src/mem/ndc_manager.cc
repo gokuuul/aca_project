@@ -608,6 +608,15 @@ NDCManager::recvAtomic(PacketPtr pkt)
     const Addr line = lineOf(pkt->getAddr());
     panic_if(lineOf(pkt->getAddr() + pkt->getSize() - 1) != line,
              "NDC manager %s: %s crosses a line", name(), pkt->print());
+    // atomic_noncaching (KVM): caches are bypassed, as gem5's classic
+    // caches do. gem5 wrote back and invalidated them before (so the NDC
+    // is empty); filling it now would leave copies that KVM, writing main
+    // memory directly, makes stale.
+    if (ctrl->system()->bypassCaches()) {
+        access(pkt);
+        return frontendLatency + backendLatency;
+    }
+
     const NDCLocation loc = locate(line);
     NDCDevice &dev = device(loc.pc);
     const unsigned off = pkt->getAddr() - line;

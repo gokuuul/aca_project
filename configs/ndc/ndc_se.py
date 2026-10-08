@@ -1,6 +1,6 @@
 # Run a static X86 binary in SE mode on the Table III system (Phase 2).
 #
-#   gem5.opt configs/ndc/ndc_se.py --memory dram_cache|none
+#   gem5.opt configs/ndc/ndc_se.py --memory dram_cache|ndc16|ndc8|none
 #       [--cores N] [--cpu o3|timing] <binary> [args...]
 #
 # Used by T2.2 (pointer-chase latency) with one O3 core. The core clock,
@@ -22,12 +22,15 @@ from ndc_system import (
     CPU_CLOCK,
     NDCCacheHierarchy,
     configure_o3,
+    MEMORY_KINDS,
     make_memory,
 )
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--memory", choices=["dram_cache", "none"],
+parser.add_argument("--memory", choices=MEMORY_KINDS,
                     default="dram_cache")
+parser.add_argument("--vb-entries", type=int, default=16,
+                    help="NDC victim buffer entries per bank group")
 parser.add_argument("--cores", type=int, default=1)
 parser.add_argument("--cpu", choices=["o3", "timing"], default="o3")
 parser.add_argument("binary")
@@ -40,7 +43,7 @@ processor = SimpleProcessor(cpu_type=cpu_type, num_cores=args.cores,
 configure_o3(processor)
 
 board = SimpleBoard(clk_freq=CPU_CLOCK, processor=processor,
-                    memory=make_memory(args.memory),
+                    memory=make_memory(args.memory, args.vb_entries),
                     cache_hierarchy=NDCCacheHierarchy())
 board.set_se_binary_workload(
     BinaryResource(local_path=os.path.abspath(args.binary)),
