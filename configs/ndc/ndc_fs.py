@@ -45,6 +45,7 @@ from gem5.simulate.exit_handler import (
     WorkBeginExitHandler,
     WorkEndExitHandler,
 )
+from gem5.simulate.exit_event import ExitEvent
 from gem5.simulate.simulator import Simulator
 from gem5.utils.override import overrides
 
@@ -82,6 +83,26 @@ parser.add_argument("--fast-forward", choices=["kvm", "atomic"],
                     default="kvm",
                     help="cores from the end of the boot to the ROI begin "
                          "(atomic: switch at the after-boot hypercall 2)")
+# Phase 4 method (NDC_TASK Sec. 6, decision Q4): KVM boot; at the ROI
+# begin switch to atomic and fast-forward; write back and checkpoint (once
+# per workload, shared by all memory configurations); each configuration
+# restores it, warms up and measures on O3. Instruction counts are per
+# core: a phase ends when the first core has executed that many
+# instructions in it (gem5's "any thread" rule, assumption A4.1).
+parser.add_argument("--ff-insts", type=int, default=0,
+                    help="at the ROI begin: switch to atomic and run this "
+                         "many instructions (per core)")
+parser.add_argument("--ff-checkpoint", default="",
+                    help="after --ff-insts: save a checkpoint here and end")
+parser.add_argument("--warmup-insts", type=int, default=0,
+                    help="O3 warm-up (per core), then the stats are reset")
+parser.add_argument("--measure-insts", type=int, default=0,
+                    help="O3 measured window (per core), then the stats "
+                         "are dumped and the run ends")
+parser.add_argument("--kernel-idle-halt", action="store_true",
+                    help="boot with idle=halt (idle cores use HLT, not "
+                         "MWAIT, which gem5's atomic CPU cannot run after "
+                         "a switch from KVM)")
 parser.add_argument("--stop-at-roi-begin", action="store_true",
                     help="end the simulation at the ROI begin (checks that "
                          "the ROI begin is seen)")
@@ -163,6 +184,8 @@ board.set_kernel_disk_workload(
     disk_device="/dev/sda",
     readfile_contents=script,
     checkpoint=Path(args.restore) if args.restore else None,
+    kernel_args=board.get_default_kernel_args() +
+    (["idle=halt"] if args.kernel_idle_halt else []),
 )
 
 
@@ -182,6 +205,68 @@ def save_checkpoint(simulator):
     simulator.save_checkpoint(args.checkpoint_at_roi_end)
     print(f"checkpoint saved in {args.checkpoint_at_roi_end} at tick "
           f"{m5.curTick()}", flush=True)
+
+
+# --- instruction-count phases (Phase 4) -------------------------------
+phase = {"name": None, "base": None, "insts": 0}
+MAX_INSTS_CAUSE = "a thread reached the max instruction count"
+
+
+def start_phase(name, insts):
+    """Run the current cores for insts instructions each; the phase ends
+    when the first core has done so."""
+    cores = [c.core for c in processor.get_cores()]
+    phase.update(name=name, insts=insts,
+                 base=[(c, c.totalInsts()) for c in cores])
+    for c in cores:
+        c.scheduleInstStop(0, insts, MAX_INSTS_CAUSE)
+    print(f"{name}: {insts} instructions per core on {current['cores']} "
+          f"from tick {m5.curTick()}", flush=True)
+
+
+def phase_done():
+    """An instruction-count exit: is the current phase really over (an
+    exit of a core that was not first, or of an earlier phase, is not)?"""
+    if phase["name"] is None:
+        return False
+    return max(c.totalInsts() - b for c, b in phase["base"]) >= \
+        phase["insts"]
+
+
+def start_detailed():
+    switch("o3")
+    if args.warmup_insts:
+        start_phase("warm-up", args.warmup_insts)
+    else:
+        m5.stats.reset()
+        start_phase("measure", args.measure_insts)
+
+
+def on_max_insts():
+    """Returns True to end the simulation."""
+    if not phase_done():
+        return False
+    name = phase["name"]
+    phase["name"] = None
+    print(f"{name} done at tick {m5.curTick()}", flush=True)
+    if name == "fast-forward":
+        if args.ff_checkpoint:
+            # drain, memWriteback(), checkpoint
+            simulator.save_checkpoint(args.ff_checkpoint)
+            print(f"checkpoint saved in {args.ff_checkpoint}", flush=True)
+            return True
+        start_detailed()
+    elif name == "restore":
+        start_detailed()
+    elif name == "warm-up":
+        m5.stats.reset()
+        start_phase("measure", args.measure_insts)
+    elif name == "measure":
+        m5.stats.dump()
+        print(f"NDC_MEASURED window done at tick {m5.curTick()}",
+              flush=True)
+        return True
+    return False
 
 
 class AfterBootHandler(AfterBootExitHandler):
@@ -208,6 +293,16 @@ class RoiBeginHandler(WorkBeginExitHandler):
         if args.stop_at_roi_begin:
             print(f"ROI begin at tick {m5.curTick()} on {current['cores']}"
                   " cores: stopping", flush=True)
+            return
+        if args.ff_insts:
+            print(f"ROI begin at tick {m5.curTick()}: fast-forward on "
+                  "atomic", flush=True)
+            switch("atomic")
+            start_phase("fast-forward", args.ff_insts)
+            return
+        if args.warmup_insts or args.measure_insts:
+            print(f"ROI begin at tick {m5.curTick()}", flush=True)
+            start_detailed()
             return
         print(f"ROI begin at tick {m5.curTick()}: switching to O3",
               flush=True)
@@ -242,7 +337,20 @@ class RoiEndHandler(WorkEndExitHandler):
     """ROI end: dump the stats of the detailed region, go on atomic."""
 
     @overrides(WorkEndExitHandler)
+    def _exit_simulation(self) -> bool:
+        return self._end
+
+    @overrides(WorkEndExitHandler)
     def _process(self, simulator) -> None:
+        self._end = False
+        if phase["name"] is not None:
+            # the workload's ROI was shorter than the phases asked for
+            print(f"WARNING: ROI end at tick {m5.curTick()} during "
+                  f"{phase['name']}: dumping the stats so far and ending",
+                  flush=True)
+            m5.stats.dump()
+            self._end = True
+            return
         print(f"ROI end at tick {m5.curTick()}: dumping stats, "
               f"switching to {args.after_roi}", flush=True)
         m5.stats.dump()
@@ -258,7 +366,18 @@ class RoiEndHandler(WorkEndExitHandler):
             save_checkpoint(simulator)
 
 
-simulator = Simulator(board=board)
+def max_insts_events():
+    # a generator: the stdlib calls a list of functions only once each
+    while True:
+        yield on_max_insts()
+
+
+simulator = Simulator(board=board,
+                      on_exit_event={ExitEvent.MAX_INSTS: max_insts_events()})
+if args.restore and (args.warmup_insts or args.measure_insts):
+    # restored on the atomic cores: switch to O3 after one instruction
+    simulator._instantiate()
+    start_phase("restore", 1)
 simulator.run()
 print(f"NDC_FS_DONE tick {m5.curTick()}: "
       f"{simulator.get_last_exit_event_cause()}", flush=True)

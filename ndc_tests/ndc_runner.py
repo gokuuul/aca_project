@@ -18,8 +18,9 @@ Rules (your instructions of 2026-10-09):
   and after the batch.
 - Each job runs under /usr/bin/time -v, so its peak RSS is recorded.
 
-Jobs file: one job per line, "<name> <fs|se> <gem5 arguments...>", '#'
-comments. Output: <outdir>/<name>/ (gem5 -d), <outdir>/<name>.log,
+Jobs file: one job per line, "<name> <fs|fsr|se> <gem5 arguments...>",
+'#' comments. fs: boots with KVM; fsr: full system restored from a
+checkpoint (no KVM boot, same disk check); se: syscall emulation. Output: <outdir>/<name>/ (gem5 -d), <outdir>/<name>.log,
 <outdir>/<name>.time, and <outdir>/runner.log with one line per event.
 
   python3 ndc_tests/ndc_runner.py jobs.txt --outdir ndc_runs/p4/batch1
@@ -105,7 +106,7 @@ class Job:
         self.time = self.dir + ".time"
         self.proc = None
         self.booting = False
-        self.cow_checked = kind != "fs"
+        self.cow_checked = kind not in ("fs", "fsr")
 
     def start(self):
         self.started = time.time()
