@@ -70,6 +70,10 @@ parser.add_argument("--gapbs-scale", type=int, default=12,
                     help="GAPBS synthetic graph: 2^scale vertices")
 parser.add_argument("--image", default=DEFAULT_IMAGE)
 parser.add_argument("--kernel", default=DEFAULT_KERNEL)
+parser.add_argument("--after-roi", choices=["atomic", "kvm"],
+                    default="atomic",
+                    help="cores after the ROI; 'kvm' only to study the "
+                         "O3 -> KVM switch hang (VERIFY.md, T2.4)")
 args = parser.parse_args()
 
 suite, bench = args.workload.split(":")
@@ -141,9 +145,11 @@ class RoiEndHandler(WorkEndExitHandler):
     @overrides(WorkEndExitHandler)
     def _process(self, simulator) -> None:
         print(f"ROI end at tick {m5.curTick()}: dumping stats, "
-              "switching to atomic", flush=True)
+              f"switching to {args.after_roi}", flush=True)
         m5.stats.dump()
-        processor.switch_to_processor("atomic")
+        processor.switch_to_processor(args.after_roi)
+        print(f"switched to {args.after_roi} at tick {m5.curTick()}",
+              flush=True)
 
 
 simulator = Simulator(board=board)
