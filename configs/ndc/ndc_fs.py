@@ -1,0 +1,127 @@
+# Full-system run on the Table III system (Phase 2, T2.4; Phase 4 later).
+#
+#   gem5.opt configs/ndc/ndc_fs.py --memory dram_cache|none \
+#       --workload npb:bt.S | gapbs:bc [--gapbs-scale 12]
+#
+# Boot Ubuntu 24.04 with 8 KVM cores (no perf counters: usePerf=False),
+# then run one benchmark from the NDC disk image:
+#   - at its ROI begin (hypercall 4) switch to the 8 O3 cores and reset the
+#     stats, so the benchmark kernel runs in detail through the memory
+#     system under test;
+#   - at its ROI end (hypercall 5) dump the stats and switch back to KVM,
+#     so set-up and verification run fast;
+#   - when the run script ends (hypercall 3) the simulation ends.
+# The guest output (verification lines) is in <outdir>/board.pc.com_1.device.
+#
+# Disk image: ndc_runs/images/ndc-ubuntu-24.04-gap-npb.img (a copy of the
+# gem5-resources x86-ubuntu-24.04-gapbs image plus NPB in /home/gem5/npb;
+# see ndc_docs/VERIFY.md T2.4). Kernel: gem5-resources
+# x86-linux-kernel-6.8.0-52-generic.
+
+import argparse
+import os
+import sys
+
+import m5
+
+from gem5.components.boards.x86_board import X86Board
+from gem5.components.processors.cpu_types import CPUTypes
+from gem5.components.processors.simple_switchable_processor import (
+    SimpleSwitchableProcessor,
+)
+from gem5.isas import ISA
+from gem5.resources.resource import DiskImageResource, KernelResource
+from gem5.simulate.exit_handler import (
+    WorkBeginExitHandler,
+    WorkEndExitHandler,
+)
+from gem5.simulate.simulator import Simulator
+from gem5.utils.override import overrides
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from ndc_system import (
+    CPU_CLOCK,
+    NDCCacheHierarchy,
+    configure_o3,
+    make_memory,
+)
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))))
+DEFAULT_IMAGE = os.path.join(REPO,
+                             "ndc_runs/images/ndc-ubuntu-24.04-gap-npb.img")
+DEFAULT_KERNEL = os.path.expanduser(
+    "~/.cache/gem5/x86-linux-kernel-6.8.0-52-generic-1.0.0")
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--memory", choices=["dram_cache", "none"],
+                    default="dram_cache")
+parser.add_argument("--workload", required=True,
+                    help="npb:<bench>.<class> (e.g. npb:bt.S) or "
+                         "gapbs:<kernel> (e.g. gapbs:bc)")
+parser.add_argument("--gapbs-scale", type=int, default=12,
+                    help="GAPBS synthetic graph: 2^scale vertices")
+parser.add_argument("--image", default=DEFAULT_IMAGE)
+parser.add_argument("--kernel", default=DEFAULT_KERNEL)
+args = parser.parse_args()
+
+suite, bench = args.workload.split(":")
+# what the guest runs (as user gem5, via gem5-bridge readfile)
+common = ("echo NDC_GUEST_MEMORY $(grep MemTotal /proc/meminfo); "
+          "echo NDC_GUEST_CPUS $(nproc); export OMP_NUM_THREADS=8; ")
+if suite == "npb":
+    script = (common + "export LD_LIBRARY_PATH=/home/gem5/npb/lib; "
+              f"/home/gem5/npb/bin/{bench}.x")
+elif suite == "gapbs":
+    script = (common +
+              f"/home/gem5/gapbs/bin/{bench} -g {args.gapbs_scale} -n 1 -v")
+else:
+    raise ValueError(args.workload)
+
+processor = SimpleSwitchableProcessor(starting_core_type=CPUTypes.KVM,
+                                      switch_core_type=CPUTypes.O3,
+                                      num_cores=8, isa=ISA.X86)
+# the two core sets of the switchable processor
+kvm_cores = processor._switchable_cores["start"]
+o3_cores = processor._switchable_cores["switch"]
+for core in kvm_cores:
+    core.core.usePerf = False           # perf counters are not available
+configure_o3(o3_cores)
+
+board = X86Board(clk_freq=CPU_CLOCK, processor=processor,
+                 memory=make_memory(args.memory),
+                 cache_hierarchy=NDCCacheHierarchy())
+board.set_kernel_disk_workload(
+    kernel=KernelResource(local_path=args.kernel),
+    disk_image=DiskImageResource(local_path=args.image, root_partition="2"),
+    # kernel 6.8 names the IDE disk sda (the X86Board default, /dev/hda,
+    # makes the kernel panic: root fs not found)
+    disk_device="/dev/sda",
+    readfile_contents=script,
+)
+
+
+class RoiBeginHandler(WorkBeginExitHandler):
+    """ROI begin: switch KVM -> O3, then reset the stats."""
+
+    @overrides(WorkBeginExitHandler)
+    def _process(self, simulator) -> None:
+        print(f"ROI begin at tick {m5.curTick()}: switching to O3")
+        simulator.switch_processor()
+        m5.stats.reset()
+
+
+class RoiEndHandler(WorkEndExitHandler):
+    """ROI end: dump the stats of the detailed region, back to KVM."""
+
+    @overrides(WorkEndExitHandler)
+    def _process(self, simulator) -> None:
+        print(f"ROI end at tick {m5.curTick()}: dumping stats, "
+              "switching to KVM")
+        m5.stats.dump()
+        simulator.switch_processor()
+
+
+simulator = Simulator(board=board)
+simulator.run()
+print(f"NDC_FS_DONE tick {m5.curTick()}: {simulator.get_last_exit_event_cause()}")

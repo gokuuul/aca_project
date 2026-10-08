@@ -54,8 +54,10 @@ def main():
         return vals.pop() if len(vals) == 1 else f"MIXED {sorted(vals)}"
 
     secs = c.sections()
-    cores = [s for s in secs if s.startswith("board.processor.cores")
-             and s.endswith(".core")]
+    # O3 cores: board.processor.coresN.core (SE) or, with a switchable
+    # KVM -> O3 processor (FS), board.processor.switchN.core
+    cores = [s for s in secs if s.startswith("board.processor.")
+             and s.endswith(".core") and c[s].get("type") == "BaseO3CPU"]
     caches = [s for s in secs if c[s].get("type") == "Cache"]
     l1i = [s for s in caches if ".l1i-cache-" in s]
     l1d = [s for s in caches if ".l1d-cache-" in s]
@@ -87,22 +89,26 @@ def main():
           .get("type"), True)
 
     # --- caches ---
-    def cache_rows(name, group, size, assoc, lat):
+    def cache_rows(name, group, size, assoc, lat, ltu):
         check(f"{name} count", 8, len(group), len(group) == 8)
         v = all_same(group, "size")
         check(f"{name} size", f"{size // KIB} KiB", v, v == str(size))
         v = all_same(group, "assoc")
         check(f"{name} assoc", assoc, v, v == str(assoc))
         t, d = all_same(group, "tag_latency"), all_same(group, "data_latency")
-        check(f"{name} hit latency (tag = data, parallel)", f"{lat} cycles",
+        check(f"{name} lookup (tag = data, parallel; load-to-use {ltu} "
+              "cycles measured by T2.2, ASSUMPTIONS A2.12)", f"{lat} cycles",
               f"tag {t}, data {d}", t == d == str(lat))
         v = all_same(group, "prefetcher")
         check(f"{name} prefetcher", "none", v, v == "Null")
 
-    cache_rows("L1I", l1i, 32 * KIB, 8, 4)
-    cache_rows("L1D", l1d, 32 * KIB, 8, 4)
-    cache_rows("L2 (private)", l2, 256 * KIB, 8, 12)
-    other = [s for s in caches if s not in l1i + l1d + l2]
+    cache_rows("L1I", l1i, 32 * KIB, 8, 3, 4)
+    cache_rows("L1D", l1d, 32 * KIB, 8, 3, 4)
+    cache_rows("L2 (private)", l2, 256 * KIB, 8, 5, 12)
+    # the FS X86Board adds the stdlib 1 KiB I/O cache for disk DMA; it is
+    # not a level of the CPU cache hierarchy
+    other = [s for s in caches if s not in l1i + l1d + l2
+             and not s.endswith(".iocache")]
     check("other SRAM caches (no L3, no walk cache)", "none",
           other or "none", not other)
     mb = "board.cache_hierarchy.membus"
@@ -180,7 +186,9 @@ def main():
     mapped = sorted(s for s in secs if c[s].get("in_addr_map") == "true")
     check("memories in the address map", "the 4 managers",
           " ".join(m.split(".")[-1] for m in mapped), mapped == managers)
-    rng = c["board"].get("mem_ranges")
+    # first range = main memory (an FS X86Board adds a 1 MiB range at 3 GiB
+    # for its devices)
+    rng = c["board"].get("mem_ranges").split()[0]
     check("memory size seen by the system", f"0:{2 * GIB} (2 GiB)", rng,
           rng == f"0:{2 * GIB}")
 

@@ -28,13 +28,28 @@ from ndc_memory import DRAMCacheMemory, NoCacheMemory
 CPU_CLOCK = "3.2GHz"                     # NDC Table III
 
 
-def _cache(size, assoc, latency, mshrs, tgts, writeback_clean=False):
-    """A classic cache with the given hit latency (cycles) and no
-    prefetcher. tag and data are looked up in parallel
-    (sequential_access=False), so a hit costs max(tag, data) = latency."""
+# Cache and L1-L2 bus latencies in core cycles, tuned so the pointer chase
+# of T2.2 measures the NDC Table III load-to-use latencies: L1 hit 4 cycles,
+# L2 hit 12 cycles (ASSUMPTIONS A2.12). Load-to-use =
+#   L1 hit: L1_LOOKUP + 1 (O3 core)
+#   L2 hit: L1_LOOKUP + L2BUS_REQ + L2_LOOKUP + L2_RESP + L2BUS_RESP
+#           + L1_RESP + 1 (O3 core)
+L1_LOOKUP = 3          # tag and data looked up in parallel
+L1_RESP = 1            # L1 fill -> core
+L2_LOOKUP = 5
+L2_RESP = 1            # L2 response latency
+L2BUS_REQ = 0          # L2XBar frontend latency (private L2, no shared bus)
+L2BUS_RESP = 0         # L2XBar response latency
+
+
+def _cache(size, assoc, lookup, response, mshrs, tgts,
+           writeback_clean=False):
+    """A classic cache without prefetcher. Tag and data are looked up in
+    parallel (sequential_access=False), so a hit costs max(tag, data) =
+    lookup cycles; response = cycles to send a fill upwards."""
     return Cache(size=size, assoc=assoc,
-                 tag_latency=latency, data_latency=latency,
-                 response_latency=1,
+                 tag_latency=lookup, data_latency=lookup,
+                 response_latency=response,
                  mshrs=mshrs, tgts_per_mshr=tgts,
                  writeback_clean=writeback_clean)
 
@@ -56,16 +71,21 @@ class NDCCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
             self.membus.mem_side_ports = port
 
         n = board.get_processor().get_num_cores()
-        self.l2buses = [L2XBar() for _ in range(n)]
+        self.l2buses = [L2XBar(frontend_latency=L2BUS_REQ, forward_latency=0,
+                               response_latency=L2BUS_RESP)
+                        for _ in range(n)]
         for i, cpu in enumerate(board.get_processor().get_cores()):
             # MSHRs / targets: stdlib defaults (not in Table III)
             l2 = self.add_root_child(
-                f"l2-cache-{i}", _cache("256KiB", 8, 12, 20, 12))
+                f"l2-cache-{i}",
+                _cache("256KiB", 8, L2_LOOKUP, L2_RESP, 20, 12))
             l1i = l2.add_child(
                 f"l1i-cache-{i}",
-                _cache("32KiB", 8, 4, 16, 20, writeback_clean=True))
+                _cache("32KiB", 8, L1_LOOKUP, L1_RESP, 16, 20,
+                       writeback_clean=True))
             l1d = l2.add_child(
-                f"l1d-cache-{i}", _cache("32KiB", 8, 4, 16, 20))
+                f"l1d-cache-{i}",
+                _cache("32KiB", 8, L1_LOOKUP, L1_RESP, 16, 20))
             self.l2buses[i].mem_side_ports = l2.cache.cpu_side
             self.membus.cpu_side_ports = l2.cache.mem_side
             l1i.cache.mem_side = self.l2buses[i].cpu_side_ports
@@ -92,11 +112,15 @@ def make_memory(kind):
     raise ValueError(kind)
 
 
-def configure_o3(processor):
+def configure_o3(processor_or_cores):
     """NDC Table III: 8-wide, 192-entry ROB. Everything else (IQ, LQ/SQ,
     physical registers, branch predictor) keeps gem5's O3 defaults; they
-    are listed by the T2.1 checklist."""
-    for core in processor.get_cores():
+    are listed by the T2.1 checklist. Takes a processor (its current cores)
+    or a list of cores (e.g. the O3 side of a switchable processor)."""
+    cores = (processor_or_cores.get_cores()
+             if hasattr(processor_or_cores, "get_cores")
+             else processor_or_cores)
+    for core in cores:
         cpu = core.core
         if not hasattr(cpu, "numROBEntries"):
             continue                       # KVM / atomic cores

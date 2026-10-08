@@ -50,3 +50,4 @@ cpt.*/
 *.raw
 *.qcow2
 nohup.out
+/util/m5/build/

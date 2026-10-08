@@ -55,14 +55,23 @@ def _size(s):
     raise ValueError(s)
 
 
-def _add_far_link(owner, link_delay, mem_range):
+# Static latency of every DRAM controller (HBMCtrl and the DDR4 MemCtrl),
+# applied as frontend and as backend (gem5's MemCtrl default, 10 ns + 10 ns,
+# as in ISPASS'23 and the NDC paper's framework; decision Q17). Phase 4 runs
+# a sensitivity study with 0 ns.
+DEFAULT_MEM_CTRL_STATIC_LATENCY = "10ns"
+
+
+def _add_far_link(owner, link_delay, mem_range, ctrl_latency):
     """Bridge (link_delay each way) into a DDR4-3200 controller. The bridge
     buffers hold 128 requests/responses, more than the ~40 in flight needed
     to cover 25.6 GB/s over a ~100 ns round trip, so they never limit
     bandwidth."""
     owner.far_bridge = Bridge(delay=link_delay, req_size=128, resp_size=128,
                               ranges=[mem_range])
-    owner.far_mem_ctrl = MemCtrl()                  # FR-FCFS by default
+    owner.far_mem_ctrl = MemCtrl(                   # FR-FCFS by default
+        static_frontend_latency=ctrl_latency,
+        static_backend_latency=ctrl_latency)
     owner.far_mem_ctrl.dram = DDR4_3200_8x8(range=mem_range)
     owner.far_bridge.mem_side_port = owner.far_mem_ctrl.port
 
@@ -74,8 +83,10 @@ class DRAMCacheMemory(AbstractMemorySystem):
 
     def __init__(self, size="2GiB", cache_size="1GiB", channels=4,
                  channel_bits=(12, 13), policy="CascadeLakeNoPartWrs",
-                 link_delay="30ns"):
+                 link_delay="30ns",
+                 mem_ctrl_static_latency=DEFAULT_MEM_CTRL_STATIC_LATENCY):
         super().__init__()
+        self._ctrl_latency = mem_ctrl_static_latency
         self._size = _size(size)
         self._cache_size = _size(cache_size)
         self._channels = channels
@@ -109,6 +120,8 @@ class DRAMCacheMemory(AbstractMemorySystem):
         # HBMCtrl uses, hbm_ctrl.cc:229)
         self.loc_mem_ctrls = [
             HBMCtrl(
+                static_frontend_latency=mem_ctrl_static_latency,
+                static_backend_latency=mem_ctrl_static_latency,
                 dram=HBM3_6400_1x32(
                     range=AddrRange(0, size=chan_cache, masks=[1 << 6],
                                     intlvMatch=0),
@@ -164,7 +177,8 @@ class DRAMCacheMemory(AbstractMemorySystem):
             mgr.range = AddrRange(self._range.start, size=self._size,
                                   masks=masks, intlvMatch=i)
         # the DDR4 behind the link holds no data here (the managers do)
-        _add_far_link(self, self._link_delay, self._range)
+        _add_far_link(self, self._link_delay, self._range,
+                      self._ctrl_latency)
         self.far_mem_ctrl.dram.null = True
         self.far_mem_ctrl.dram.in_addr_map = False
         self.far_xbar.mem_side_ports = self.far_bridge.cpu_side_port
@@ -178,10 +192,12 @@ class NoCacheMemory(AbstractMemorySystem):
     """Reference system: no DRAM cache; a 60 ns round-trip link to 2 GiB of
     DDR4-3200."""
 
-    def __init__(self, size="2GiB", link_delay="30ns"):
+    def __init__(self, size="2GiB", link_delay="30ns",
+                 mem_ctrl_static_latency=DEFAULT_MEM_CTRL_STATIC_LATENCY):
         super().__init__()
         self._size = _size(size)
         self._link_delay = link_delay
+        self._ctrl_latency = mem_ctrl_static_latency
 
     @overrides(AbstractMemorySystem)
     def incorporate_memory(self, board: AbstractBoard) -> None:
@@ -208,7 +224,8 @@ class NoCacheMemory(AbstractMemorySystem):
         if len(ranges) != 1 or ranges[0].size() != self._size:
             raise Exception("NoCacheMemory needs one range of its size")
         self._range = ranges[0]
-        _add_far_link(self, self._link_delay, self._range)
+        _add_far_link(self, self._link_delay, self._range,
+                      self._ctrl_latency)
 
     @overrides(AbstractMemorySystem)
     def get_uninterleaved_range(self) -> List[AddrRange]:

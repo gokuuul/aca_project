@@ -342,3 +342,77 @@ The write cases fell by ~5 percentage points from P2-7 to P2-9. This comes from 
 - `HBMCtrl` refuses when the write queue of one pseudo-channel is full and retries when that queue drains. Until then, a write meant for the other pseudo-channel also waits (head-of-line blocking at the manager's single local port).
 - The original re-sent every time new work arrived, which broke the protocol but hid this blocking.
 - P2-8 has no effect with one manager.
+
+## Phase 2, after the review of 2026-10-08
+
+Changes since the first Phase 2 report:
+- F2.2 fix (P2-10) and the new `maxLocRdLatency` stat (P2-11);
+- cache latencies retuned to Table III load-to-use (A2.12);
+- HBM3 `tCCD_L_WR` = 2.5 ns (Q14) and `max_accesses_per_row` = 32 (Q15);
+- named `mem_ctrl_static_latency`, still 10 ns (Q17).
+
+### T2.2, re-run (`python3 ndc_tests/t22_latency.py`, output in `ndc_runs/t22`)
+
+Target: NDC Table III load-to-use, L1 hit 4 cycles and L2 hit 12 cycles (±1).
+
+Settings, found by measuring:
+
+| Setting | Value |
+|---|---|
+| L1 lookup | 3 cycles |
+| L2 lookup | 5 cycles |
+| response latency | 1 |
+| L2 bus | 0 / 0 |
+
+A first try with an L2 lookup of 6 gave 13.0 cycles.
+
+| Case | Expected | Measured | Result |
+|---|---|---|---|
+| L1 hit | 4 cycles | **4.0 cycles** (1.25 ns) | PASS |
+| L2 hit | 12 cycles | **12.0 cycles** (3.76 ns) | PASS |
+| DRAM cache hit | steady state ~58.1 ns, plus ~4.7 ns of page walks and row closes as before | **62.78 ns** (200.6 cycles) | PASS |
+| DRAM cache miss | ~196 ns | **194.61 ns** (621.8 cycles) | PASS |
+| main memory, no DRAM cache | ~104.4 ns plus row closes and page walks | **107.04 ns** (342.0 cycles) | PASS |
+
+How the expected values add up:
+- Core-side path, now shorter: L1 3 + L2 5 + 1 alignment cycle = 9 cycles = 2.82 ns. The other parts are unchanged: crossbar 2.5, manager 20, HBM controller 20, HBM3 row hit 11.25, responses 4 cycles = 1.25, core 0.31.
+- DRAM cache miss: 2.82 + 2.5 + tag read (20 + 11.25) + bridge 30 + DDR4 controller 20 + DDR4 row conflict 47.5 + bridge 30 + manager 30 + 1.25 + 0.31 = ~196 ns.
+- The miss is 12 ns lower than before. With tCCD_L_WR = 2.5 ns, fill writes drain 4× faster, so tag reads no longer wait behind them.
+- Main memory without DRAM cache: 2.82 + 2.5 + 30 + 20 + 17.5 + 30 + 1.25 + 0.31 = 104.4 ns.
+
+Longest DRAM cache read (`maxLocRdLatency`):
+- dc_hit and dc_miss: 463 ns. Both include the warm-up pass, where reads meet queued fill writes.
+- l1_hit and l2_hit: 345 and 306 ns (warm-up only).
+
+**PASS.**
+
+### T2.3, re-run (`python3 ndc_tests/t23_bandwidth.py`)
+
+| Target | GB/s | % of peak | Longest DRAM cache read |
+|---|---|---|---|
+| hbm_pc | 23.78 | 92.9 | n/a (no manager) |
+| hbm_ch | 47.57 | 92.9 | n/a |
+| dc_ch | 47.57 | 92.9 | 414 ns |
+| dc_all | 190.27 | 92.9 | 414 ns |
+| ddr4_banks | 24.55 | 95.9 | n/a |
+| ddr4 (linear, reported only) | 15.67 | 61.2 | n/a |
+
+- HBM gained 0.1 percentage points from the 32-access row cap.
+- Under full load, the longest DRAM cache read is 414 ns, about 7× the unloaded 61 ns. No read is starved.
+
+**PASS.**
+
+### T2.5, T1.4 and the F2.2 check, re-run
+
+- T2.5: 16,777,216 hits, 0 misses. **PASS.**
+- T1.4: exact. **PASS.**
+- F2.2: the single-generator `dc_all` case (`ndc_runs/f22/onegen`) completes, with about 33,000 backpressure refusals and no panic.
+
+### T2.1, re-run
+
+- Command: `python3 ndc_tests/t21_checklist.py` (SE, fresh config) and `--config ndc_runs/t24/gapbs_cc/config.ini` (the FS T2.4 system). **Both PASS.**
+- The checklist now:
+  - expects the tuned lookups, 3 and 5 cycles;
+  - finds the O3 cores of the switchable FS processor (`switchN.core`);
+  - accepts the FS board's 1 KiB I/O cache for disk DMA, which is not a CPU cache level;
+  - checks the first memory range (the FS board adds a 1 MiB device range at 3 GiB).

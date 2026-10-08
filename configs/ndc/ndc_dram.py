@@ -50,6 +50,9 @@ class HBM3_6400_1x32(DRAMInterface):
     read_buffer_size = 64
     write_buffer_size = 64
     page_policy = "open_adaptive"             # NDC_TASK Sec. 5
+    # row closed after at most 32 bursts = one full 1 KiB row of 32 B
+    # bursts (gem5 default 16); decision Q15 (2026-10-08)
+    max_accesses_per_row = 32
     two_cycle_activate = True                 # HBM row commands [gem5 HBM]
 
     # --- clock and data bus ---
@@ -58,9 +61,10 @@ class HBM3_6400_1x32(DRAMInterface):
     tBURST = "1.25ns"
     beats_per_clock = 4                       # 8 beats in 2 tCK
     tCCD_L = "2.5ns"                          # [NDC Sec. VI-B4; R2 nCCDL=4]
-    # no tCCD_L_WR in [R2]/JESD238 (WR->WR same BG = tCCD_L there);
-    # NDC_TASK Sec. 5/7.4: none found -> 4 x tCCD_L, flagged (Q14)
-    tCCD_L_WR = "10ns"
+    # HBM3 has no separate tCCD_L_WR: [R2]/JESD238 use tCCD_L for
+    # same-bank-group WR->WR (the long tCCD_L_WR is a DDR5 parameter).
+    # Decision Q14 (2026-10-08): tCCD_L_WR = tCCD_L for all designs.
+    tCCD_L_WR = "2.5ns"
 
     # --- core timing ---
     tRCD = "7.5ns"                            # [NDC Table III]

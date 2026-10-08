@@ -46,6 +46,15 @@ CASES = [
 ]
 
 
+def max_lat(stats):
+    """Longest DRAM cache read in ns, from the manager sending it to the
+    HBM controller until its data returned (manager stat maxLocRdLatency,
+    in ticks): shows whether the HBM row-hit cap (max_accesses_per_row)
+    starves a read (Q15). NaN when there is no DRAM cache."""
+    vals = [v for k, v in stats.items() if k.endswith(".maxLocRdLatency")]
+    return max(vals) / 1000 if vals else float("nan")
+
+
 def read_stats(path):
     stats = {}
     with open(path) as f:
@@ -78,7 +87,7 @@ def run(case, outdir):
                  k.endswith(".bytesRead"))
     hits = sum(v for k, v in s.items() if k.endswith(".numRdHit"))
     misses = sum(v for k, v in s.items() if k.endswith(".numTotMisses"))
-    return nbytes / (ticks * 1e-12) / 1e9, hits, misses
+    return nbytes / (ticks * 1e-12) / 1e9, hits, misses, max_lat(s)
 
 
 def main():
@@ -92,9 +101,9 @@ def main():
 
     all_ok = True
     print(f"{'target':11} {'GB/s':>7} {'peak':>6} {'% peak':>7}  "
-          f"{'DC hits':>8} {'misses':>7}  result")
+          f"{'DC hits':>8} {'misses':>7} {'max lat ns':>10}  result")
     for target, _, peak in CASES:
-        bw, hits, misses = res[target]
+        bw, hits, misses, mlat = res[target]
         if target in ("hbm_pc", "hbm_ch", "ddr4_banks"):
             ok = 0.9 * peak <= bw <= peak
         elif target == "dc_all":
@@ -107,7 +116,7 @@ def main():
         if ok is not None:
             all_ok &= ok
         print(f"{target:11} {bw:7.2f} {peak:6.1f} {bw / peak * 100:6.1f}%  "
-              f"{int(hits):8} {int(misses):7}  "
+              f"{int(hits):8} {int(misses):7} {mlat:10.0f}  "
               f"{'-' if ok is None else ('PASS' if ok else 'FAIL')}")
     print("T2.3", "PASS" if all_ok else "FAIL")
     sys.exit(0 if all_ok else 1)

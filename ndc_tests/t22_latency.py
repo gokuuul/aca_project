@@ -53,6 +53,15 @@ COUNTERS = {
 }
 
 
+def max_lat(stats):
+    """Longest DRAM cache read in ns, from the manager sending it to the
+    HBM controller until its data returned (manager stat maxLocRdLatency,
+    in ticks): shows whether the HBM row-hit cap (max_accesses_per_row)
+    starves a read (Q15). NaN when there is no DRAM cache."""
+    vals = [v for k, v in stats.items() if k.endswith(".maxLocRdLatency")]
+    return max(vals) / 1000 if vals else float("nan")
+
+
 def read_stats(path):
     stats = {}
     with open(path) as f:
@@ -106,7 +115,7 @@ def main():
             diff = sum(b.get(key, 0) - a.get(key, 0) for key in keys)
             per.append(f"{label} {diff / k:.3f}")
         print(f"{name:8} {cyc:8.1f} {dt / k / 1000:8.2f}   "
-              + ", ".join(per))
+              + ", ".join(per) + f"; max ctrl latency {max_lat(b):.0f} ns")
 
 
 if __name__ == "__main__":
