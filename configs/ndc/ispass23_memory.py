@@ -8,9 +8,14 @@
 # main memory, ORB 128, CRB 32, 20 ns manager round trip, 64-entry
 # read/write buffers.
 #
-# Faithful to the original on purpose (Phase 1): the HBM and DDR4
-# interfaces are null (timing only), both HBM pseudo-channel interfaces get
-# the full main-memory range, and the manager sends raw physical addresses.
+# Phase 1 kept the original's problems (null interfaces, full main-memory
+# range on both HBM pseudo-channels, raw physical addresses). Since
+# Phase 2 (commits P2-6, P2-7) the manager sends device addresses in
+# [0, cache size) and each HBM pseudo-channel owns its half of that range
+# (split on address bit 6, the bit HBMCtrl uses). The interfaces stay null:
+# in this model the data lives in the manager (see ASSUMPTIONS A2.2).
+# DDR4 keeps the paper's 3 GiB, which gem5 models as a 4 GiB device (it
+# rounds DRAM geometry up to a power of two; F1.2).
 # (The original manager had to be called system.mem_ctrl because it routed
 # responses by port name; since Phase 2 the ports know their side.)
 
@@ -18,6 +23,12 @@ from m5.objects import *
 
 CACHE_SIZE = 128 * 1024 * 1024          # arXiv Table I
 MEM_SIZE = 3 * 1024 * 1024 * 1024       # arXiv Table I
+
+
+def hbm_pc_range(pc):
+    """Device range of HBM pseudo-channel pc: half of [0, CACHE_SIZE),
+    the lines whose address bit 6 equals pc (HBMCtrl splits on bit 6)."""
+    return AddrRange(0, size=CACHE_SIZE, masks=[1 << 6], intlvMatch=pc)
 
 
 def add_ispass23_memory(system):
@@ -37,17 +48,16 @@ def add_ispass23_memory(system):
     system.mem_ctrl.tRCD_RD = "12ns"
     system.mem_ctrl.tRL = "18ns"
 
-    # Local memory: one HBM2 channel, two pseudo-channels (faithful: null,
-    # not in the address map, full main-memory range on both interfaces).
+    # Local memory: one HBM2 channel, two pseudo-channels (null, not in the
+    # address map, each with its own half of the cache's device range).
     # Read/write buffers: the preset's 64 entries each (arXiv Table I);
     # HBMCtrl gives each pseudo-channel half of them. (The sample script
     # sets 32.)
     system.loc_mem_ctrl = HBMCtrl()
-    system.loc_mem_ctrl.dram = HBM_2000_4H_1x64(range=AddrRange(MEM_SIZE),
-                                                in_addr_map=False, null=True)
-    system.loc_mem_ctrl.dram_2 = HBM_2000_4H_1x64(range=AddrRange(MEM_SIZE),
-                                                  in_addr_map=False,
-                                                  null=True)
+    system.loc_mem_ctrl.dram = HBM_2000_4H_1x64(
+        range=hbm_pc_range(0), in_addr_map=False, null=True)
+    system.loc_mem_ctrl.dram_2 = HBM_2000_4H_1x64(
+        range=hbm_pc_range(1), in_addr_map=False, null=True)
 
     # Far memory: one DDR4-2400 channel, 19.2 GB/s (arXiv Table I)
     system.far_mem_ctrl = MemCtrl()

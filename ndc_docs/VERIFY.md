@@ -199,3 +199,24 @@ How it was found: trace `--debug-flags=PolicyManager,MemTest`, output in `ndc_ru
 This matters beyond MemTest: SE-mode syscalls (T2.2), loading the workload, and m5 file operations are all functional accesses.
 
 Fix: P2-5. A functional access now checks the CRB writes, then the queued responses, then the backing store, and a functional write updates all of them.
+
+### Phase 1 tests after the Phase 2 model fixes (P2-1 … P2-7)
+
+The ISPASS'23 system now uses device addresses and the correct per-pseudo-channel range: 64 MiB each, instead of 4 GiB.
+
+- T1.4: **PASS**, exact (`ndc_runs/p2c7_t14`).
+- T1.2 (`ndc_runs/p2c7_t12`), compared with Phase 1:
+
+| Case | Phase 1 GB/s | After P2-7 GB/s | Paper |
+|---|---|---|---|
+| read-only hit | 29.94 | 29.91 | 29.94 |
+| read-only miss clean | 12.82 | 12.23 | ~13.4 |
+| read-only miss dirty | 5.13 | 5.14 | ~13.4 |
+| 67% hit | 21.01 | 20.61 | ~21.6 |
+| 67% miss clean | 13.28 | 12.55 | ~14.2 |
+| 67% miss dirty | 6.49 | 6.61 | ~14.2 |
+| write-only hit | 13.41 | 13.25 | ~14.6 |
+| write-only miss clean | 13.41 | 13.25 | ~14.6 |
+| write-only miss dirty | 13.11 | 13.24 | ~14.6 |
+
+The cases move by between −6% and +2%. That is expected: the HBM now sees each line at its cache slot, so bank, row and column patterns differ. The access mix is still 100% of the intended type in every case. **PASS** (with the explained deviation, as before).
