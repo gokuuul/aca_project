@@ -35,3 +35,10 @@ class NDCHBMCtrl(HBMCtrl):
     type = "NDCHBMCtrl"
     cxx_header = "mem/ndc_hbm_ctrl.hh"
     cxx_class = "gem5::memory::NDCHBMCtrl"
+
+    ndc_manager = Param.NDCManager("the NDC manager this channel serves")
+
+    # A WR is answered only after it issues (NDC_TASK Sec. 7.3) and its
+    # line stays busy until then, so queued WRs must not wait for the write
+    # queue to pass a threshold: with no read to issue, write (A3.12)
+    write_low_thresh_perc = 0

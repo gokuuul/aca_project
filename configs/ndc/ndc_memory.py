@@ -27,6 +27,8 @@ from m5.objects import (
     Bridge,
     HBMCtrl,
     MemCtrl,
+    NDCHBMCtrl,
+    NDCManager,
     NoncoherentXBar,
     PolicyManager,
     Port,
@@ -39,7 +41,11 @@ from gem5.components.memory.abstract_memory_system import (
 from gem5.utils.override import overrides
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from ndc_dram import DDR4_3200_8x8, HBM3_6400_1x32
+from ndc_dram import (
+    DDR4_3200_8x8,
+    HBM3_6400_1x32,
+    NDC_HBM3_6400_1x32,
+)
 
 GiB = 1024 ** 3
 MiB = 1024 ** 2
@@ -186,6 +192,72 @@ class DRAMCacheMemory(AbstractMemorySystem):
     @overrides(AbstractMemorySystem)
     def get_uninterleaved_range(self) -> List[AddrRange]:
         return [self._range]
+
+
+class NDCMemory(DRAMCacheMemory):
+    """The same Table III memory with the Native DRAM Cache (Phase 3): one
+    NDCManager + NDCHBMCtrl per HBM3 channel, chosen by PA[13:12]. The
+    HBM3 settings, link and DDR4 are those of DRAMCacheMemory; ways = 16
+    (NDC16) or 8 (NDC8)."""
+
+    def __init__(self, size="2GiB", cache_size="1GiB", channels=4,
+                 channel_bits=(12, 13), ways=16, vb_entries=16,
+                 link_delay="30ns",
+                 mem_ctrl_static_latency=DEFAULT_MEM_CTRL_STATIC_LATENCY,
+                 seed=1):
+        AbstractMemorySystem.__init__(self)
+        self._ctrl_latency = mem_ctrl_static_latency
+        self._size = _size(size)
+        self._cache_size = _size(cache_size)
+        self._channels = channels
+        self._channel_bits = list(channel_bits)
+        assert len(self._channel_bits) == (channels - 1).bit_length(), \
+            "need log2(channels) interleave bits"
+        self._link_delay = link_delay
+        chan_cache = self._cache_size // channels
+        local_bytes = self._size // channels
+
+        def ndc_pc(ch, pc):
+            # each pseudo-channel holds its share of the cache (real bytes
+            # in its NDC device, A3.5) on the channel's device range
+            return NDC_HBM3_6400_1x32(
+                range=AddrRange(0, size=chan_cache, masks=[1 << 6],
+                                intlvMatch=pc),
+                in_addr_map=False,
+                ndc_ways=ways,
+                ndc_vb_entries=vb_entries,
+                ndc_local_bytes=f"{local_bytes}B",
+                ndc_seed=seed + 2 * ch + pc)
+
+        self.managers = [
+            NDCManager(
+                # ISPASS'23 values, not in the NDC paper (NDC_TASK Sec. 5)
+                orb_max_size=128,
+                crb_max_size=32,
+                wb_buffer_size=64,
+                static_frontend_latency="10ns",
+                static_backend_latency="10ns")
+            for _ in range(channels)
+        ]
+        # each controller names its manager (the manager cannot name the
+        # controller: that reference would loop through System.memories)
+        self.loc_mem_ctrls = [
+            NDCHBMCtrl(
+                ndc_manager=self.managers[ch],
+                static_frontend_latency=mem_ctrl_static_latency,
+                static_backend_latency=mem_ctrl_static_latency,
+                dram=ndc_pc(ch, 0),
+                dram_2=ndc_pc(ch, 1))
+            for ch in range(channels)
+        ]
+        for mgr, ctrl in zip(self.managers, self.loc_mem_ctrls):
+            mgr.loc_req_port = ctrl.port
+
+        self.far_xbar = NoncoherentXBar(width=64, frontend_latency=0,
+                                        forward_latency=0,
+                                        response_latency=0)
+        for mgr in self.managers:
+            mgr.far_req_port = self.far_xbar.cpu_side_ports
 
 
 class NoCacheMemory(AbstractMemorySystem):

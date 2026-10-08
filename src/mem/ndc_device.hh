@@ -108,8 +108,16 @@ class NDCDevice
     WriteResult write(const NDCLocation &loc, const uint8_t *in, bool dirty,
                       int &way);
 
-    /** RES: take the oldest victim of bank group bg's buffer. */
+    /** RES: take the oldest victim of bank group bg's buffer. The line
+     *  stays on an in-flight list (seen only by functional accesses and
+     *  write-back, never by a tag compare) until delivered(). */
     bool rescue(unsigned bg, Victim &out);
+
+    /** The manager has received the RES carrying this victim; @p out
+     *  gets the in-flight copy (functional writes during the trip update
+     *  it, not the packet). */
+    void delivered(const NDCLocation &loc, uint8_t *out);
+    unsigned inFlight() const { return rescued.size(); }
 
     unsigned vbOccupancy(unsigned bg) const { return vbs[bg].size(); }
     unsigned vbEntries() const { return vbSize; }
@@ -117,19 +125,21 @@ class NDCDevice
     // --- functional access (NDC_TASK Sec. 7.1), no state change ---------
 
     /** Newest copy of the line in this device: the set, then the victim
-     *  buffer. */
+     *  buffer, then rescued victims still in flight. */
     bool functionalRead(const NDCLocation &loc, uint8_t *out) const;
-    /** Update every copy of the line in this device (set and victim
-     *  buffer); returns whether any copy was found. */
+    /** Update every copy of the line in this device (set, victim buffer,
+     *  in flight); returns whether any copy was found. */
     bool functionalWrite(const NDCLocation &loc, const uint8_t *in,
                          unsigned offset, unsigned size);
 
-    /** All dirty lines (set and victim buffers): memWriteback(). */
+    /** All dirty lines, oldest copies first (in flight, victim buffers,
+     *  sets), so a caller that writes them in order keeps the newest:
+     *  memWriteback(). */
     void forEachDirty(
         const std::function<void(const NDCLocation &, const uint8_t *)>
         &fn) const;
     /** Clear D of every way (after a write-back) and empty the victim
-     *  buffers. */
+     *  buffers and the in-flight list. */
     void markAllClean();
     /** Clear V of every way: memInvalidate(). */
     void invalidateAll();
@@ -166,6 +176,8 @@ class NDCDevice
     std::vector<uint8_t> metadata;
     /** One victim buffer per bank group, oldest first. */
     std::vector<std::deque<Victim>> vbs;
+    /** Rescued victims not yet received by the manager, oldest first. */
+    std::deque<Victim> rescued;
 };
 
 } // namespace memory

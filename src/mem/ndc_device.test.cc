@@ -155,6 +155,43 @@ TEST(NDCDevice, SetConflictDirtyGoesToVictimBuffer)
     EXPECT_FALSE(f.dev.rescue(bg, v));
 }
 
+TEST(NDCDevice, RescuedVictimInFlight)
+{
+    // Between RES issue and its arrival at the manager the victim is in
+    // neither the set nor the victim buffer: a RD misses, but functional
+    // accesses and write-back still see it until delivered().
+    Fixture f;
+    uint8_t in[64], out[64];
+    int way;
+    for (uint64_t t = 0; t < 16; ++t) {
+        Fixture::fill(in, 0x10 + t);
+        f.dev.write(f.line(t), in, true, way);
+    }
+    Fixture::fill(in, 0xee);
+    f.dev.write(f.line(16), in, true, way);
+    const unsigned bg = f.line(0).bg;
+    NDCDevice::Victim v;
+    ASSERT_TRUE(f.dev.rescue(bg, v));
+    EXPECT_EQ(f.dev.read(f.line(v.loc.tag), out, way),
+              NDCDevice::ReadResult::Miss);
+    ASSERT_TRUE(f.dev.functionalRead(f.line(v.loc.tag), out));
+    EXPECT_EQ(out[0], 0x10 + v.loc.tag);
+    uint8_t patch = 0x55;
+    EXPECT_TRUE(f.dev.functionalWrite(f.line(v.loc.tag), &patch, 3, 1));
+    unsigned seen = 0;
+    f.dev.forEachDirty([&](const NDCLocation &d, const uint8_t *data) {
+        if (d.tag == v.loc.tag) {
+            EXPECT_EQ(data[3], 0x55);
+            ++seen;
+        }
+    });
+    EXPECT_EQ(seen, 1u);
+    f.dev.delivered(v.loc, out);
+    EXPECT_EQ(out[3], 0x55);
+    EXPECT_EQ(f.dev.inFlight(), 0u);
+    EXPECT_FALSE(f.dev.functionalRead(f.line(v.loc.tag), out));
+}
+
 TEST(NDCDevice, ReplacementPriority)
 {
     // T3.4: the victim always comes from the best non-empty class

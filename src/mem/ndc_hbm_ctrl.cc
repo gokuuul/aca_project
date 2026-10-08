@@ -31,6 +31,7 @@
 #include "base/intmath.hh"
 #include "base/trace.hh"
 #include "debug/NDC.hh"
+#include "mem/ndc_manager.hh"
 #include "sim/system.hh"
 
 namespace gem5
@@ -50,6 +51,8 @@ NDCHBMCtrl::NDCHBMCtrl(const NDCHBMCtrlParams &p)
 {
     fatal_if(!ndcPC0 || !ndcPC1,
              "NDC controller %s needs two NDCDRAMInterfaces", name());
+    fatal_if(!p.ndc_manager, "NDC controller %s needs its manager", name());
+    p.ndc_manager->setController(this);
     // NDC Fig. 12 INIT: one credit counter per victim buffer, at its size
     for (NDCDRAMInterface *intf : {ndcPC0, ndcPC1}) {
         intf->setNDCCtrl(this);

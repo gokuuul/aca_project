@@ -198,7 +198,21 @@ NDCDevice::rescue(unsigned bg, Victim &out)
         return false;
     out = vb.front();
     vb.pop_front();
+    rescued.push_back(out);
     return true;
+}
+
+void
+NDCDevice::delivered(const NDCLocation &loc, uint8_t *out)
+{
+    for (auto it = rescued.begin(); it != rescued.end(); ++it) {
+        if (it->loc.sameSet(loc) && it->loc.tag == loc.tag) {
+            std::memcpy(out, it->data, LINE);
+            rescued.erase(it);
+            return;
+        }
+    }
+    panic("NDCDevice: delivered victim tag %#x is not in flight", loc.tag);
 }
 
 bool
@@ -213,6 +227,12 @@ NDCDevice::functionalRead(const NDCLocation &loc, uint8_t *out) const
     if (vb_idx >= 0) {
         std::memcpy(out, vbs[loc.bg][vb_idx].data, LINE);
         return true;
+    }
+    for (auto it = rescued.rbegin(); it != rescued.rend(); ++it) {
+        if (it->loc.sameSet(loc) && it->loc.tag == loc.tag) {
+            std::memcpy(out, it->data, LINE);
+            return true;
+        }
     }
     return false;
 }
@@ -234,6 +254,12 @@ NDCDevice::functionalWrite(const NDCLocation &loc, const uint8_t *in,
             found = true;
         }
     }
+    for (auto &v : rescued) {
+        if (v.loc.sameSet(loc) && v.loc.tag == loc.tag) {
+            std::memcpy(v.data + offset, in, size);
+            found = true;
+        }
+    }
     return found;
 }
 
@@ -242,7 +268,10 @@ NDCDevice::forEachDirty(
     const std::function<void(const NDCLocation &, const uint8_t *)> &fn)
     const
 {
-    // victim buffers first (older copies), then the sets (newest)
+    // in flight and victim buffers first (older copies), then the sets
+    // (newest)
+    for (const auto &v : rescued)
+        fn(v.loc, v.data);
     for (const auto &vb : vbs) {
         for (const auto &v : vb)
             fn(v.loc, v.data);
@@ -267,6 +296,7 @@ NDCDevice::markAllClean()
         metadata[i] &= ~FLAG_D;
     for (auto &vb : vbs)
         vb.clear();
+    rescued.clear();
 }
 
 void

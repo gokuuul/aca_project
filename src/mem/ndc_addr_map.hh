@@ -145,6 +145,7 @@ class NDCAddrMap
     uint64_t rowsPerBank() const { return nRows; }
     uint64_t setsPerPC() const;
     unsigned setBytes() const { return p.rowBytes / nHalves; }
+    uint64_t localBytes() const { return p.localBytes; }
 
     /** One line describing the bit assignment, for logs and tests. */
     std::string describe() const;
