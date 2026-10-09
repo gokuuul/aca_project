@@ -51,6 +51,7 @@ from gem5.simulate.simulator import Simulator
 from gem5.utils.override import overrides
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from ndc_phases import Phases
 from ndc_system import (
     CPU_CLOCK,
     NDCCacheHierarchy,
@@ -217,86 +218,12 @@ def save_checkpoint(simulator):
           f"{m5.curTick()}", flush=True)
 
 
-# --- instruction-count phases (Phase 4) -------------------------------
-phase = {"name": None, "base": None, "insts": 0, "tick": 0}
-# one record per finished (or cut short) phase, written to
-# <outdir>/phases.json: instructions of all cores, first core's count,
-# start/end tick (IPC = all cores' instructions / cycles of the window)
-phase_log = []
-
-
-def record_phase(complete):
-    insts = [c.totalInsts() - b for c, b in phase["base"]]
-    phase_log.append({
-        "phase": phase["name"], "complete": complete,
-        "cores": current["cores"], "target_per_core": phase["insts"],
-        "first_core_insts": max(insts), "all_core_insts": sum(insts),
-        "per_core_insts": insts, "start_tick": phase["tick"],
-        "end_tick": m5.curTick(),
-        "ticks": m5.curTick() - phase["tick"]})
-    with open(os.path.join(m5.options.outdir, "phases.json"), "w") as f:
-        json.dump(phase_log, f, indent=1)
-    return phase_log[-1]
-MAX_INSTS_CAUSE = "a thread reached the max instruction count"
-
-
-def start_phase(name, insts):
-    """Run the current cores for insts instructions each; the phase ends
-    when the first core has done so."""
-    cores = [c.core for c in processor.get_cores()]
-    phase.update(name=name, insts=insts, tick=m5.curTick(),
-                 base=[(c, c.totalInsts()) for c in cores])
-    for c in cores:
-        c.scheduleInstStop(0, insts, MAX_INSTS_CAUSE)
-    print(f"{name}: {insts} instructions per core on {current['cores']} "
-          f"from tick {m5.curTick()}", flush=True)
-
-
-def phase_done():
-    """An instruction-count exit: is the current phase really over (an
-    exit of a core that was not first, or of an earlier phase, is not)?"""
-    if phase["name"] is None:
-        return False
-    return max(c.totalInsts() - b for c, b in phase["base"]) >= \
-        phase["insts"]
-
-
-def start_detailed():
-    switch("o3")
-    if args.warmup_insts:
-        start_phase("warm-up", args.warmup_insts)
-    else:
-        m5.stats.reset()
-        start_phase("measure", args.measure_insts)
-
-
-def on_max_insts():
-    """Returns True to end the simulation."""
-    if not phase_done():
-        return False
-    name = phase["name"]
-    rec = record_phase(True)
-    phase["name"] = None
-    print(f"{name} done at tick {m5.curTick()}: {rec['all_core_insts']} "
-          f"instructions on all cores in {rec['ticks']} ticks", flush=True)
-    if name == "fast-forward":
-        if args.ff_checkpoint:
-            # drain, memWriteback(), checkpoint
-            simulator.save_checkpoint(args.ff_checkpoint)
-            print(f"checkpoint saved in {args.ff_checkpoint}", flush=True)
-            return True
-        start_detailed()
-    elif name == "restore":
-        start_detailed()
-    elif name == "warm-up":
-        m5.stats.reset()
-        start_phase("measure", args.measure_insts)
-    elif name == "measure":
-        m5.stats.dump()
-        print(f"NDC_MEASURED window done at tick {m5.curTick()}",
-              flush=True)
-        return True
-    return False
+# --- instruction-count phases (Phase 4, configs/ndc/ndc_phases.py) --
+phases = Phases(get_cores=lambda: [c.core for c in processor.get_cores()],
+                cores_name=lambda: current["cores"],
+                switch_to_o3=lambda: switch("o3"),
+                ff_checkpoint=args.ff_checkpoint,
+                warmup=args.warmup_insts, measure=args.measure_insts)
 
 
 class AfterBootHandler(AfterBootExitHandler):
@@ -328,11 +255,11 @@ class RoiBeginHandler(WorkBeginExitHandler):
             print(f"ROI begin at tick {m5.curTick()}: fast-forward on "
                   "atomic", flush=True)
             switch("atomic")
-            start_phase("fast-forward", args.ff_insts)
+            phases.start("fast-forward", args.ff_insts)
             return
         if args.warmup_insts or args.measure_insts:
             print(f"ROI begin at tick {m5.curTick()}", flush=True)
-            start_detailed()
+            phases.start_detailed()
             return
         print(f"ROI begin at tick {m5.curTick()}: switching to O3",
               flush=True)
@@ -373,15 +300,15 @@ class RoiEndHandler(WorkEndExitHandler):
     @overrides(WorkEndExitHandler)
     def _process(self, simulator) -> None:
         self._end = False
-        if phase["name"] is not None:
+        if phases.active():
             # the workload's ROI was shorter than the phases asked for
-            rec = record_phase(False)
+            rec = phases.record(False)
+            phases.name = None
             print(f"WARNING: ROI end at tick {m5.curTick()} during "
-                  f"{phase['name']} after {rec['first_core_insts']} "
+                  f"{rec['phase']} after {rec['first_core_insts']} "
                   f"instructions on the first core ({rec['all_core_insts']}"
                   " on all cores): dumping the stats so far and ending",
                   flush=True)
-            phase["name"] = None        # recorded
             m5.stats.dump()
             self._end = True
             return
@@ -400,24 +327,15 @@ class RoiEndHandler(WorkEndExitHandler):
             save_checkpoint(simulator)
 
 
-def max_insts_events():
-    # a generator: the stdlib calls a list of functions only once each
-    while True:
-        yield on_max_insts()
-
-
 simulator = Simulator(board=board,
-                      on_exit_event={ExitEvent.MAX_INSTS: max_insts_events()})
+                      on_exit_event={ExitEvent.MAX_INSTS: phases.events()})
+phases.simulator = simulator
 if args.restore and (args.warmup_insts or args.measure_insts):
     # restored on the atomic cores: switch to O3 after one instruction
     simulator._instantiate()
-    start_phase("restore", 1)
+    phases.start("restore", 1)
 simulator.run()
-if phase["name"] is not None:
-    rec = record_phase(False)
-    print(f"run ended during {phase['name']} after "
-          f"{rec['first_core_insts']} instructions on the first core "
-          f"({rec['all_core_insts']} on all cores)", flush=True)
+phases.finish()
 print(f"NDC_FS_DONE tick {m5.curTick()}: "
       f"{simulator.get_last_exit_event_cause()} (hypercall "
       f"{simulator._last_exit_event.getHypercallId()})", flush=True)

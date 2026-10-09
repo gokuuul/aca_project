@@ -408,7 +408,8 @@ NDCManager::makeLocPacket(Entry *e, NDCCmd::Kind kind)
     cmd->loc = e->loc;
     if (kind == NDCCmd::Kind::WR) {
         cmd->dirty = e->dirty;
-        cmd->urgent = e->urgent;
+        // A3.12: urgent if something waits for it, or while draining
+        cmd->urgent = e->urgent || drainState() == DrainState::Draining;
         pkt->setData(e->data);
         e->locWr = pkt;
         ++ndcStats.locWRs;
@@ -809,6 +810,10 @@ NDCManager::drain()
     DPRINTF(Drain, "NDC manager not drained: ORB %d, CRB %d, WB %d, far "
             "writes %d\n", orb.size(), crb.size(), wbBuffer.size(),
             farWritesInFlight);
+    // the drain waits for every line's last WR: none may stay queued below
+    // the controller's write threshold, which ignores a drain once the
+    // controller itself has reported drained (A3.12)
+    markAllUrgent();
     kickFar();
     return DrainState::Draining;
 }
