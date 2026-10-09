@@ -381,6 +381,7 @@ class RoiEndHandler(WorkEndExitHandler):
                   f"instructions on the first core ({rec['all_core_insts']}"
                   " on all cores): dumping the stats so far and ending",
                   flush=True)
+            phase["name"] = None        # recorded
             m5.stats.dump()
             self._end = True
             return
