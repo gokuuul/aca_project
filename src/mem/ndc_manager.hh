@@ -58,6 +58,7 @@
 #include <map>
 #include <memory>
 #include <unordered_map>
+#include <vector>
 
 #include "base/statistics.hh"
 #include "mem/abstract_mem.hh"
@@ -236,6 +237,10 @@ class NDCManager : public AbstractMemory
     void readMain(Addr line, uint8_t *out);
     void writeMain(Addr line, const uint8_t *in);
     void checkDrain();
+    /** First time this line misses since the run started (it is then
+     *  brought into the cache): a cold (compulsory) miss. */
+    bool firstMiss(Addr line);
+    std::vector<bool> seenLines;
 
     ResponsePort port;
     MgrRequestPort locPort;
@@ -282,6 +287,8 @@ class NDCManager : public AbstractMemory
         statistics::Scalar readVBHits;
         statistics::Scalar readMisses;
         statistics::Scalar readMissWB;
+        statistics::Scalar writeMisses;
+        statistics::Scalar coldMisses;
         statistics::Scalar fills;
         statistics::Scalar locRDs;
         statistics::Scalar locWRs;

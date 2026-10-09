@@ -96,7 +96,18 @@ NDCManager::init()
              "NDC manager %s: range of %d bytes, the NDC map expects %d "
              "(ndc_local_bytes)", name(), getAddrRange().size(),
              map->localBytes());
+    seenLines.assign(map->localBytes() / LINE, false);
     port.sendRangeChange();
+}
+
+bool
+NDCManager::firstMiss(Addr line)
+{
+    const Addr i = getAddrRange().removeIntlvBits(line) / LINE;
+    if (seenLines[i])
+        return false;
+    seenLines[i] = true;
+    return true;
 }
 
 Port &
@@ -486,6 +497,10 @@ NDCManager::locRecvTimingResp(PacketPtr pkt)
             e->missed = true;
             if (!e->isWrite)
                 ++ndcStats.readMisses;
+            else
+                ++ndcStats.writeMisses;     // a partial write's RD
+            if (firstMiss(line))
+                ++ndcStats.coldMisses;
             // NDC_TASK Sec. 7.2: a rescued victim may wait in the WB
             // buffer; check it before main memory
             auto wb = wbBuffer.find(line);
@@ -515,6 +530,14 @@ NDCManager::locRecvTimingResp(PacketPtr pkt)
         assert(cmd->kind == NDCCmd::Kind::WR);
         assert(e->state == Entry::State::WaitWr && e->locWr == pkt);
         e->locWr = nullptr;
+        // a full-line write's own WR (a partial write's miss was counted
+        // at its RD, a fill's at the read's RD)
+        if (e->isWrite && e->wrSize == LINE &&
+            cmd->result != NDCCmd::Result::WrHit) {
+            ++ndcStats.writeMisses;
+            if (firstMiss(line))
+                ++ndcStats.coldMisses;
+        }
         finish(e);
     }
     delete pkt;
@@ -839,6 +862,11 @@ NDCManager::NDCManagerStats::NDCManagerStats(NDCManager &m)
                "read requests that missed"),
       ADD_STAT(readMissWB, statistics::units::Count::get(),
                "read misses served from the WB buffer"),
+      ADD_STAT(writeMisses, statistics::units::Count::get(),
+               "write requests that missed"),
+      ADD_STAT(coldMisses, statistics::units::Count::get(),
+               "misses (read or write) to a line never in the cache "
+               "since the run started"),
       ADD_STAT(fills, statistics::units::Count::get(),
                "fills (WR with D = 0) after read misses"),
       ADD_STAT(locRDs, statistics::units::Count::get(), "RD commands sent"),
