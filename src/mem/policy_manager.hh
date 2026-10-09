@@ -372,6 +372,9 @@ class PolicyManager : public AbstractMemory
     void handleRequestorPkt(PacketPtr pkt);
     void checkHitOrMiss(reqBufferEntry* orbEntry);
     bool checkDirty(Addr addr);
+    /** Counting only: lines missed at least once since the run started;
+     *  a miss to a line not in here is compulsory (Phase 4 check 3). */
+    std::vector<bool> seenLines;
     void handleDirtyCacheLine(reqBufferEntry* orbEntry);
     bool checkConflictInDramCache(PacketPtr pkt);
     bool trySatisfyFunctionalFromCRB(PacketPtr pkt);
@@ -449,6 +452,7 @@ class PolicyManager : public AbstractMemory
       statistics::Scalar totNumORBFull;
       statistics::Scalar totNumRespBackpressure;
       statistics::Scalar maxLocRdLatency;
+      statistics::Scalar numCompulsoryMisses;
       statistics::Scalar totRdHitLat;
       statistics::Scalar rdHitLatSamples;
       statistics::Formula avgRdHitLat;

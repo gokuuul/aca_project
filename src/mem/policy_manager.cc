@@ -1602,6 +1602,16 @@ PolicyManager::checkHitOrMiss(reqBufferEntry* orbEntry)
 
         polManStats.numTotMisses++;
 
+        // counting only: first miss to this line since the run started
+        if (seenLines.empty())
+            seenLines.assign(getAddrRange().size() / blockSize, false);
+        Addr line = getAddrRange().removeIntlvBits(
+            orbEntry->owPkt->getAddr()) / blockSize;
+        if (!seenLines[line]) {
+            seenLines[line] = true;
+            polManStats.numCompulsoryMisses++;
+        }
+
         if (currValid) {
             polManStats.numHotMisses++;
         } else {
@@ -2044,6 +2054,8 @@ PolicyManager::PolicyManagerStats::PolicyManagerStats(PolicyManager &_polMan)
     ADD_STAT(maxLocRdLatency, statistics::units::Tick::get(),
             "Longest DRAM cache (local) read, from sending it to the DRAM "
             "cache controller until its data returned"),
+    ADD_STAT(numCompulsoryMisses, statistics::units::Count::get(),
+            "Misses to a line never missed before in this run"),
     ADD_STAT(totRdHitLat, statistics::units::Tick::get(),
             "Total read-hit latency, arrival to reply"),
     ADD_STAT(rdHitLatSamples, statistics::units::Count::get(),
