@@ -268,8 +268,9 @@ class AfterBootHandler(AfterBootExitHandler):
 
 # Phase 4 method (instruction-count phases): GAPBS marks every trial as
 # its own ROI (benchmark.h: begin/end around each kernel call), so the
-# phases span consecutive trials; only the first ROI begin starts the
-# method and later ROI markers are ignored (A4.4).
+# phases span consecutive trials; the method starts once (at the first ROI
+# begin, or at the restore of its checkpoint) and every later ROI marker
+# is ignored (A4.4).
 method = bool(args.ff_insts or args.warmup_insts or args.measure_insts)
 roi_count = {"begin": 0, "end": 0}
 
@@ -288,8 +289,13 @@ class RoiBeginHandler(WorkBeginExitHandler):
             print(f"ROI begin at tick {m5.curTick()} on {current['cores']}"
                   " cores: stopping", flush=True)
             return
-        if method and roi_count["begin"] > 1:
-            print(f"ROI begin {roi_count['begin']} at tick {m5.curTick()}: "
+        if method and (roi_count["begin"] > 1 or args.restore):
+            # a restored run's method started at the restore; its first
+            # ROI begin is a later trial's
+            print(f"ROI begin {roi_count['begin']}"
+                  f"{' after the restore' if args.restore else ''} at tick "
+                  f"{m5.curTick()}"
+                  f"{' during ' + phases.name if phases.active() else ''}: "
                   "ignored (the phases span trials)", flush=True)
             return
         if args.ff_insts:
