@@ -17,6 +17,9 @@ Rules (your instructions of 2026-10-09):
   check is killed. The shared image's size and mtime are checked before
   and after the batch.
 - Each job runs under /usr/bin/time -v, so its peak RSS is recorded.
+- Memory guard: a job also waits while MemAvailable (minus the peak of
+  jobs started in the last 3 minutes) would leave less than its peak RSS
+  plus 4 GiB.
 
 Jobs file: one job per line, "<name> <fs|fsr|se> <gem5 arguments...>",
 '#' comments. fs: boots with KVM; fsr: full system restored from a
@@ -47,6 +50,11 @@ MEASURED_PEAK_RSS_GIB = None        # filled in from ndc_runs/p3/rss below
 MAX_JOBS = 30
 RESERVED_GIB = 6
 MAX_BOOTING = 3
+# memory guard: a job starts only if MemAvailable minus the peak of jobs
+# started in the last RAMP_S seconds (not yet at their peak) leaves its
+# own peak plus FREE_FLOOR_GIB free
+FREE_FLOOR_GIB = 4
+RAMP_S = 180
 # KVM boots are counted across ALL runners on this machine: a booting job
 # holds a slot file here (its gem5 PID inside); slots of dead processes
 # do not count
@@ -61,6 +69,14 @@ def total_ram_gib():
             if line.startswith("MemTotal:"):
                 return int(line.split()[1]) / 1024 ** 2
     raise RuntimeError("no MemTotal")
+
+
+def mem_available_gib():
+    with open("/proc/meminfo") as f:
+        for line in f:
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) / 1024 ** 2
+    raise RuntimeError("no MemAvailable")
 
 
 def measured_peak_rss_gib():
@@ -190,6 +206,7 @@ def main():
     waiting = list(jobs)
     running = []
     failed = 0
+    held = False
     while waiting or running:
         for j in list(running):
             text = j.log_text()
@@ -226,6 +243,16 @@ def main():
                       booting < MAX_BOOTING), None)
             if j is None:
                 break
+            ramping = sum(time.time() - r.started < RAMP_S for r in running)
+            free = mem_available_gib() - ramping * peak
+            if free < peak + FREE_FLOOR_GIB:
+                if not held:
+                    say(f"memory guard: {free:.1f} GiB free after the "
+                        f"starting jobs, need {peak + FREE_FLOOR_GIB:.1f}; "
+                        "holding the next job")
+                held = True
+                break
+            held = False
             waiting.remove(j)
             j.start()
             running.append(j)
