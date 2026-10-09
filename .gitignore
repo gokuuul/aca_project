@@ -54,3 +54,6 @@ nohup.out
 
 # project documents: kept locally, not tracked
 ndc_docs/
+
+# runcpu backup copies of the SPEC config
+configs/ndc/spec/*.cfg.20*
