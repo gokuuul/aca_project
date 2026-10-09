@@ -178,8 +178,9 @@ if phase_mode:
     else:
         phases.start("fast-forward", args.ff_insts)
     simulator.run()
-    phases.finish()
+    complete = phases.finish()
 else:
+    complete = True
     simulator = Simulator(board=board,
                           on_exit_event={ExitEvent.MAX_INSTS:
                                          on_max_insts()})
@@ -190,3 +191,5 @@ else:
         record("exit")              # every process ended earlier
 print(f"NDC_SPEC_SE_DONE tick {m5.curTick()}: "
       f"{simulator.get_last_exit_event_cause()}", flush=True)
+if not complete:
+    sys.exit(1)                 # the runner counts the run as failed

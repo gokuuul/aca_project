@@ -86,6 +86,11 @@ parser.add_argument("--gapbs-no-verify", action="store_true",
                     help="run GAPBS without -v: its verification runs "
                          "after every trial and would fall inside the "
                          "measured windows that span trials (Phase 4)")
+parser.add_argument("--gapbs-map-once", action="store_true",
+                    help="rebuild GAPBS in the guest with map_m5_mem() "
+                         "called once: the image's binary calls it in "
+                         "every trial and the m5 library exits the program "
+                         "at the second call, so -n > 1 never ran (A4.7)")
 parser.add_argument("--image", default=DEFAULT_IMAGE)
 parser.add_argument("--kernel", default=DEFAULT_KERNEL)
 parser.add_argument("--fast-forward", choices=["kvm", "atomic"],
@@ -146,11 +151,29 @@ if suite == "npb":
     script = (common + "export LD_LIBRARY_PATH=/home/gem5/npb/lib; "
               f"/home/gem5/npb/bin/{bench}.x; sleep 1")
 elif suite == "gapbs":
-    script = (common +
-              f"/home/gem5/gapbs/bin/{bench} -g {args.gapbs_scale} "
-              f"-n {args.gapbs_trials}"
-              f"{'' if args.gapbs_no_verify else ' -v'}; "
-              "sleep 1")
+    gapbs = "/home/gem5/gapbs"
+    if args.gapbs_map_once:
+        # (A4.7) copy the source to the guest's /tmp (the image is not
+        # changed), rebuild it unchanged with the image's compiler and
+        # Makefile and compare with the image's binary, then map the m5
+        # memory only in the first trial and rebuild
+        gapbs = "/tmp/gapbs"
+        script = (common + f"mkdir -p {gapbs}; cd /home/gem5/gapbs; "
+                  f"cp -r Makefile src test benchmark {gapbs}/; cd; "
+                  f"make -s -C {gapbs} bin/{bench}; "
+                  f"cmp -s {gapbs}/bin/{bench} /home/gem5/gapbs/bin/{bench} "
+                  "&& echo NDC_GAPBS_REBUILD identical to the image binary "
+                  "|| echo NDC_GAPBS_REBUILD differs from the image binary; "
+                  "sed -i 's/^\\( *\\)map_m5_mem();/\\1if (iter == 0) "
+                  f"map_m5_mem();/' {gapbs}/src/benchmark.h; "
+                  f"grep -n map_m5_mem {gapbs}/src/benchmark.h; "
+                  f"make -s -C {gapbs} bin/{bench}; ")
+    else:
+        script = common
+    script += (f"{gapbs}/bin/{bench} -g {args.gapbs_scale} "
+               f"-n {args.gapbs_trials}"
+               f"{'' if args.gapbs_no_verify else ' -v'}; "
+               "sleep 1")
 else:
     raise ValueError(args.workload)
 
@@ -349,9 +372,11 @@ if args.restore and (args.warmup_insts or args.measure_insts):
     simulator._instantiate()
     phases.start("restore", 1)
 simulator.run()
-phases.finish()
+complete = phases.finish()
 print(f"NDC_FS_DONE tick {m5.curTick()}: "
       f"{simulator.get_last_exit_event_cause()} (hypercall "
       f"{simulator._last_exit_event.getHypercallId()})", flush=True)
 for tick, what in simulator._exit_event_id_log.items():
     print(f"exit event at tick {tick}: {what}", flush=True)
+if not complete:
+    sys.exit(1)                 # the runner counts the run as failed

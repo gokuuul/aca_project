@@ -123,10 +123,13 @@ class Phases:
             yield self.on_max_insts()
 
     def finish(self):
-        """At the end of the run: record a phase that was cut short."""
-        if self.active():
-            rec = self.record(False)
-            self.name = None
-            print(f"run ended during {rec['phase']} after "
-                  f"{rec['first_core_insts']} instructions on the first core"
-                  f" ({rec['all_core_insts']} on all cores)", flush=True)
+        """At the end of the run: record a phase that was cut short.
+        Returns False if one was (the caller then exits with status 1)."""
+        if not self.active():
+            return True
+        rec = self.record(False)
+        self.name = None
+        print(f"run ended during {rec['phase']} after "
+              f"{rec['first_core_insts']} instructions on the first core"
+              f" ({rec['all_core_insts']} on all cores)", flush=True)
+        return False
