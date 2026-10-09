@@ -27,6 +27,7 @@ checkpoint (no KVM boot, same disk check); se: syscall emulation. Output: <outdi
 """
 
 import argparse
+import fcntl
 import math
 import os
 import re
@@ -46,6 +47,10 @@ MEASURED_PEAK_RSS_GIB = None        # filled in from ndc_runs/p3/rss below
 MAX_JOBS = 30
 RESERVED_GIB = 6
 MAX_BOOTING = 3
+# KVM boots are counted across ALL runners on this machine: a booting job
+# holds a slot file here (its gem5 PID inside); slots of dead processes
+# do not count
+BOOT_DIR = os.path.join(ROOT, "ndc_runs", ".boot_slots")
 KVM_DONE = re.compile(r"ROI begin at tick|switched to atomic|"
                       r"after boot at tick .*switched")
 
@@ -74,6 +79,18 @@ def job_limit(peak_gib):
     return max(1, min(MAX_JOBS,
                       math.floor((total_ram_gib() - RESERVED_GIB) /
                                  peak_gib)))
+
+
+def boot_slots_in_use():
+    n = 0
+    for f in os.listdir(BOOT_DIR):
+        try:
+            pid = int(open(os.path.join(BOOT_DIR, f)).read())
+            os.kill(pid, 0)
+            n += 1
+        except (ValueError, OSError):
+            pass                    # the job ended: its slot is free
+    return n
 
 
 def cow_ok(config_ini):
@@ -108,6 +125,16 @@ class Job:
         self.booting = False
         self.cow_checked = kind not in ("fs", "fsr")
 
+    def slot(self):
+        return os.path.join(BOOT_DIR, f"{os.getpid()}_{self.name}")
+
+    def leave_boot(self):
+        self.booting = False
+        try:
+            os.remove(self.slot())
+        except OSError:
+            pass
+
     def start(self):
         self.started = time.time()
         cmd = ["/usr/bin/time", "-v", "-o", self.time, GEM5, "-d",
@@ -116,6 +143,9 @@ class Job:
                                      stdout=open(self.log, "w"),
                                      stderr=subprocess.STDOUT)
         self.booting = self.kind == "fs"
+        if self.booting:
+            with open(self.slot(), "w") as f:
+                f.write(str(self.proc.pid))
 
     def log_text(self):
         try:
@@ -133,6 +163,8 @@ def main():
                     help="kill a job that runs longer")
     a = ap.parse_args()
     os.makedirs(a.outdir, exist_ok=True)
+    os.makedirs(BOOT_DIR, exist_ok=True)
+    lock = open(os.path.join(BOOT_DIR, ".lock"), "w")
 
     peak = a.peak_rss_gib or measured_peak_rss_gib()
     if peak is None:
@@ -162,7 +194,7 @@ def main():
         for j in list(running):
             text = j.log_text()
             if j.booting and KVM_DONE.search(text):
-                j.booting = False
+                j.leave_boot()
             if not j.cow_checked and os.path.exists(
                     os.path.join(j.dir, "config.ini")):
                 ok, why = cow_ok(os.path.join(j.dir, "config.ini"))
@@ -178,6 +210,7 @@ def main():
                 j.proc.wait()
             rc = j.proc.poll()
             if rc is not None:
+                j.leave_boot()
                 running.remove(j)
                 failed += rc != 0
                 rss = ""
@@ -186,7 +219,8 @@ def main():
                         if "Maximum resident set size" in line:
                             rss = f", peak RSS {int(line.split()[-1]) / 1024 ** 2:.2f} GiB"
                 say(f"{j.name}: exit {rc}{rss}")
-        booting = sum(j.booting for j in running)
+        fcntl.flock(lock, fcntl.LOCK_EX)    # one runner starts jobs at a time
+        booting = boot_slots_in_use()
         while waiting and len(running) < limit:
             j = next((j for j in waiting if j.kind != "fs" or
                       booting < MAX_BOOTING), None)
@@ -196,8 +230,9 @@ def main():
             j.start()
             running.append(j)
             booting += j.booting
-            say(f"{j.name}: started ({len(running)} running, {booting} "
-                "booting)")
+            say(f"{j.name}: started ({len(running)} running here, "
+                f"{booting} booting on this machine)")
+        fcntl.flock(lock, fcntl.LOCK_UN)
         time.sleep(10)
     now = os.stat(IMAGE)
     same = (now.st_size, now.st_mtime) == (img.st_size, img.st_mtime)

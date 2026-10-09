@@ -24,6 +24,7 @@
 # x86-linux-kernel-6.8.0-52-generic.
 
 import argparse
+import json
 from pathlib import Path
 import os
 import sys
@@ -77,6 +78,9 @@ parser.add_argument("--workload", required=True,
                          "gapbs:<kernel> (e.g. gapbs:bc)")
 parser.add_argument("--gapbs-scale", type=int, default=12,
                     help="GAPBS synthetic graph: 2^scale vertices")
+parser.add_argument("--gapbs-trials", type=int, default=1,
+                    help="GAPBS -n (trials); Phase 4 raises it until the "
+                         "ROI holds the fast-forward, warm-up and window")
 parser.add_argument("--image", default=DEFAULT_IMAGE)
 parser.add_argument("--kernel", default=DEFAULT_KERNEL)
 parser.add_argument("--fast-forward", choices=["kvm", "atomic"],
@@ -138,7 +142,8 @@ if suite == "npb":
               f"/home/gem5/npb/bin/{bench}.x; sleep 1")
 elif suite == "gapbs":
     script = (common +
-              f"/home/gem5/gapbs/bin/{bench} -g {args.gapbs_scale} -n 1 -v; "
+              f"/home/gem5/gapbs/bin/{bench} -g {args.gapbs_scale} "
+              f"-n {args.gapbs_trials} -v; "
               "sleep 1")
 else:
     raise ValueError(args.workload)
@@ -147,17 +152,17 @@ class KvmO3AtomicProcessor(SwitchableProcessor):
     """8 cores in three switchable sets: KVM (boot, set-up), O3 (ROI),
     atomic (after the ROI). Starts on KVM, or on atomic for a restore."""
 
-    def __init__(self, num_cores=8, starting_cores="kvm"):
+    def __init__(self, num_cores=8, starting_cores="kvm", with_kvm=True):
         self._starting = starting_cores
         def cores(cpu_type):
             return [SimpleCore(cpu_type=cpu_type, core_id=i, isa=ISA.X86)
                     for i in range(num_cores)]
 
-        super().__init__(
-            switchable_cores={"kvm": cores(CPUTypes.KVM),
-                              "o3": cores(CPUTypes.O3),
-                              "atomic": cores(CPUTypes.ATOMIC)},
-            starting_cores=starting_cores)
+        sets = {"o3": cores(CPUTypes.O3), "atomic": cores(CPUTypes.ATOMIC)}
+        if with_kvm:
+            sets["kvm"] = cores(CPUTypes.KVM)
+        super().__init__(switchable_cores=sets,
+                         starting_cores=starting_cores)
 
     def incorporate_processor(self, board) -> None:
         super().incorporate_processor(board=board)
@@ -166,10 +171,15 @@ class KvmO3AtomicProcessor(SwitchableProcessor):
                            "kvm" else MemMode.ATOMIC)
 
 
+# A restored run never uses KVM: without KVM cores gem5 needs no
+# sim_quantum, which otherwise delays every exit (instruction counts,
+# CPU switches) by up to 1 ms. The checkpoint's KVM sections are unused.
 processor = KvmO3AtomicProcessor(
-    starting_cores="atomic" if args.restore else "kvm")
-for core in processor.kvm:
-    core.core.usePerf = False           # perf counters are not available
+    starting_cores="atomic" if args.restore else "kvm",
+    with_kvm=not args.restore)
+if not args.restore:
+    for core in processor.kvm:
+        core.core.usePerf = False       # perf counters are not available
 configure_o3(processor.o3)
 
 board = X86Board(clk_freq=CPU_CLOCK, processor=processor,
@@ -208,7 +218,25 @@ def save_checkpoint(simulator):
 
 
 # --- instruction-count phases (Phase 4) -------------------------------
-phase = {"name": None, "base": None, "insts": 0}
+phase = {"name": None, "base": None, "insts": 0, "tick": 0}
+# one record per finished (or cut short) phase, written to
+# <outdir>/phases.json: instructions of all cores, first core's count,
+# start/end tick (IPC = all cores' instructions / cycles of the window)
+phase_log = []
+
+
+def record_phase(complete):
+    insts = [c.totalInsts() - b for c, b in phase["base"]]
+    phase_log.append({
+        "phase": phase["name"], "complete": complete,
+        "cores": current["cores"], "target_per_core": phase["insts"],
+        "first_core_insts": max(insts), "all_core_insts": sum(insts),
+        "per_core_insts": insts, "start_tick": phase["tick"],
+        "end_tick": m5.curTick(),
+        "ticks": m5.curTick() - phase["tick"]})
+    with open(os.path.join(m5.options.outdir, "phases.json"), "w") as f:
+        json.dump(phase_log, f, indent=1)
+    return phase_log[-1]
 MAX_INSTS_CAUSE = "a thread reached the max instruction count"
 
 
@@ -216,7 +244,7 @@ def start_phase(name, insts):
     """Run the current cores for insts instructions each; the phase ends
     when the first core has done so."""
     cores = [c.core for c in processor.get_cores()]
-    phase.update(name=name, insts=insts,
+    phase.update(name=name, insts=insts, tick=m5.curTick(),
                  base=[(c, c.totalInsts()) for c in cores])
     for c in cores:
         c.scheduleInstStop(0, insts, MAX_INSTS_CAUSE)
@@ -247,8 +275,10 @@ def on_max_insts():
     if not phase_done():
         return False
     name = phase["name"]
+    rec = record_phase(True)
     phase["name"] = None
-    print(f"{name} done at tick {m5.curTick()}", flush=True)
+    print(f"{name} done at tick {m5.curTick()}: {rec['all_core_insts']} "
+          f"instructions on all cores in {rec['ticks']} ticks", flush=True)
     if name == "fast-forward":
         if args.ff_checkpoint:
             # drain, memWriteback(), checkpoint
@@ -345,8 +375,11 @@ class RoiEndHandler(WorkEndExitHandler):
         self._end = False
         if phase["name"] is not None:
             # the workload's ROI was shorter than the phases asked for
+            rec = record_phase(False)
             print(f"WARNING: ROI end at tick {m5.curTick()} during "
-                  f"{phase['name']}: dumping the stats so far and ending",
+                  f"{phase['name']} after {rec['first_core_insts']} "
+                  f"instructions on the first core ({rec['all_core_insts']}"
+                  " on all cores): dumping the stats so far and ending",
                   flush=True)
             m5.stats.dump()
             self._end = True
@@ -379,5 +412,13 @@ if args.restore and (args.warmup_insts or args.measure_insts):
     simulator._instantiate()
     start_phase("restore", 1)
 simulator.run()
+if phase["name"] is not None:
+    rec = record_phase(False)
+    print(f"run ended during {phase['name']} after "
+          f"{rec['first_core_insts']} instructions on the first core "
+          f"({rec['all_core_insts']} on all cores)", flush=True)
 print(f"NDC_FS_DONE tick {m5.curTick()}: "
-      f"{simulator.get_last_exit_event_cause()}", flush=True)
+      f"{simulator.get_last_exit_event_cause()} (hypercall "
+      f"{simulator._last_exit_event.getHypercallId()})", flush=True)
+for tick, what in simulator._exit_event_id_log.items():
+    print(f"exit event at tick {tick}: {what}", flush=True)

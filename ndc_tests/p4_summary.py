@@ -2,14 +2,17 @@
 
     python3 ndc_tests/p4_summary.py ndc_runs/p4/short
 
-Per workload and memory: system IPC (sum of the 8 O3 cores' IPC in the
-measured window) and IPC normalized to the baseline (Fig. 13a); DRAM cache
+Per workload and memory: IPC = all 8 cores' instructions / cycles of the
+measured window (A4.1, from <run>/phases.json, which also has the ticks
+of the warm-up and measured windows) and IPC normalized to the baseline
+(Fig. 13a); DRAM cache
 read hits / misses (Fig. 13b: NDC also split by row-buffer hit); NDC
 average read-hit latency (Fig. 13c); simulated time, wall time and peak
 RSS of the run. Then an estimate of the full runs (100 M + 100 M
 instructions per core): 10 x the detailed part of the short runs."""
 
 import collections
+import json
 import os
 import re
 import sys
@@ -64,10 +67,24 @@ for name in sorted(os.listdir(d)):
     r = {"ok": ok, "note": "" if ok else
          ("ROI ended early" if "during" in log else "no measured window")}
     r["wall"], r["rss"] = time_info(os.path.join(d, name + ".time"))
+    ph = os.path.join(d, name, "phases.json")
+    period = None
+    cfg = os.path.join(d, name, "config.ini")
+    if os.path.exists(cfg):
+        m2 = re.search(r"\[board\.clk_domain\][^\[]*?\nclock=(\d+)",
+                       open(cfg).read())
+        period = int(m2.group(1)) if m2 else None
+    if os.path.exists(ph):
+        for p in json.load(open(ph)):
+            if p["phase"] == "warm-up":
+                r["warm_ticks"] = p["ticks"]
+            if p["phase"] == "measure" and p["complete"] and period:
+                # A4.1: all cores' instructions / cycles of the window
+                r["ipc"] = p["all_core_insts"] / (p["ticks"] / period)
+                r["meas_ticks"] = p["ticks"]
     if os.path.exists(st):
         s = first_dump(st)
-        r["ipc"] = tot(s, r"board\.processor\.o3\d\.core\.ipc")
-        r["sim_ms"] = s.get("simSeconds", 0) * 1e3
+        r["sim_ms"] = r.get("meas_ticks", 0) / 1e9
         if mem.startswith("ndc"):
             p = r"board\.memory\.managers\d\.ndc\."
             r["hit"] = tot(s, p + "readHits") + tot(s, p + "readVBHits")
@@ -79,6 +96,8 @@ for name in sorted(os.listdir(d)):
             r["hitlat"] = lat / r["hit"] / 1000 if r["hit"] else None
         elif mem == "dram_cache":
             p = r"board\.memory\.managers\d\."
+            n = tot(s, p + "rdHitLatSamples")
+            r["hitlat"] = tot(s, p + "totRdHitLat") / n / 1000 if n else None
             r["hit"] = tot(s, p + "numRdHit")
             r["miss"] = tot(s, p + "numRdMissClean") + \
                 tot(s, p + "numRdMissDirty")
@@ -118,5 +137,3 @@ print(f"full runs (100 M + 100 M per core, 10 x the detailed part): "
       f"about {full / 3600:.0f} h of wall time, {full / 3600 / limit:.1f} h "
       f"with {limit} jobs in parallel (plus nothing for the fast-forward: "
       f"the checkpoints are shared)")
-print("baseline hit latency: no per-hit latency stat in the ported "
-      "manager yet (Fig. 13c needs one for the baseline)")
