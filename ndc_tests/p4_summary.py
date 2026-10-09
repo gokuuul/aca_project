@@ -57,7 +57,7 @@ def time_info(path):
 
 rows = collections.defaultdict(dict)
 for name in sorted(os.listdir(d)):
-    m = re.fullmatch(r"short_(.+)_(none|dram_cache|ndc8|ndc16)", name)
+    m = re.fullmatch(r"[a-z]+_(.+)_(none|dram_cache|ndc8|ndc16)", name)
     if not m or not os.path.isdir(os.path.join(d, name)):
         continue
     wl, mem = m.groups()
