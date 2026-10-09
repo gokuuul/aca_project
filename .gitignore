@@ -57,3 +57,6 @@ ndc_docs/
 
 # runcpu backup copies of the SPEC config
 configs/ndc/spec/*.cfg.20*
+
+# local instruction file (not pushed)
+CLAUDE.md
