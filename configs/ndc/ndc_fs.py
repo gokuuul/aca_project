@@ -82,6 +82,10 @@ parser.add_argument("--gapbs-scale", type=int, default=12,
 parser.add_argument("--gapbs-trials", type=int, default=1,
                     help="GAPBS -n (trials); Phase 4 raises it until the "
                          "ROI holds the fast-forward, warm-up and window")
+parser.add_argument("--gapbs-no-verify", action="store_true",
+                    help="run GAPBS without -v: its verification runs "
+                         "after every trial and would fall inside the "
+                         "measured windows that span trials (Phase 4)")
 parser.add_argument("--image", default=DEFAULT_IMAGE)
 parser.add_argument("--kernel", default=DEFAULT_KERNEL)
 parser.add_argument("--fast-forward", choices=["kvm", "atomic"],
@@ -144,7 +148,8 @@ if suite == "npb":
 elif suite == "gapbs":
     script = (common +
               f"/home/gem5/gapbs/bin/{bench} -g {args.gapbs_scale} "
-              f"-n {args.gapbs_trials} -v; "
+              f"-n {args.gapbs_trials}"
+              f"{'' if args.gapbs_no_verify else ' -v'}; "
               "sleep 1")
 else:
     raise ValueError(args.workload)
@@ -238,6 +243,14 @@ class AfterBootHandler(AfterBootExitHandler):
                   flush=True)
 
 
+# Phase 4 method (instruction-count phases): GAPBS marks every trial as
+# its own ROI (benchmark.h: begin/end around each kernel call), so the
+# phases span consecutive trials; only the first ROI begin starts the
+# method and later ROI markers are ignored (A4.4).
+method = bool(args.ff_insts or args.warmup_insts or args.measure_insts)
+roi_count = {"begin": 0, "end": 0}
+
+
 class RoiBeginHandler(WorkBeginExitHandler):
     """ROI begin: switch KVM -> O3, then reset the stats."""
 
@@ -247,9 +260,14 @@ class RoiBeginHandler(WorkBeginExitHandler):
 
     @overrides(WorkBeginExitHandler)
     def _process(self, simulator) -> None:
+        roi_count["begin"] += 1
         if args.stop_at_roi_begin:
             print(f"ROI begin at tick {m5.curTick()} on {current['cores']}"
                   " cores: stopping", flush=True)
+            return
+        if method and roi_count["begin"] > 1:
+            print(f"ROI begin {roi_count['begin']} at tick {m5.curTick()}: "
+                  "ignored (the phases span trials)", flush=True)
             return
         if args.ff_insts:
             print(f"ROI begin at tick {m5.curTick()}: fast-forward on "
@@ -300,17 +318,13 @@ class RoiEndHandler(WorkEndExitHandler):
     @overrides(WorkEndExitHandler)
     def _process(self, simulator) -> None:
         self._end = False
-        if phases.active():
-            # the workload's ROI was shorter than the phases asked for
-            rec = phases.record(False)
-            phases.name = None
-            print(f"WARNING: ROI end at tick {m5.curTick()} during "
-                  f"{rec['phase']} after {rec['first_core_insts']} "
-                  f"instructions on the first core ({rec['all_core_insts']}"
-                  " on all cores): dumping the stats so far and ending",
-                  flush=True)
-            m5.stats.dump()
-            self._end = True
+        roi_count["end"] += 1
+        if method:
+            # the phases go on across trials; a run too short for them
+            # ends at the script end with the phase recorded as incomplete
+            print(f"ROI end {roi_count['end']} at tick {m5.curTick()}"
+                  f"{' during ' + phases.name if phases.active() else ''}: "
+                  "ignored", flush=True)
             return
         print(f"ROI end at tick {m5.curTick()}: dumping stats, "
               f"switching to {args.after_roi}", flush=True)
