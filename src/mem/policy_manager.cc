@@ -1138,6 +1138,12 @@ PolicyManager::handleNextState(reqBufferEntry* orbEntry)
                                              false,
                                              orbEntry->owPkt->isRead());
 
+            // counting only (Fig. 13c): arrival to reply of a read hit,
+            // defined as for the NDC manager
+            polManStats.totRdHitLat += curTick() + frontendLatency +
+                backendLatency - orbEntry->arrivalTick;
+            polManStats.rdHitLatSamples++;
+
             accessAndRespond(orbEntry->owPkt,
                              frontendLatency + backendLatency);
 
@@ -2038,6 +2044,13 @@ PolicyManager::PolicyManagerStats::PolicyManagerStats(PolicyManager &_polMan)
     ADD_STAT(maxLocRdLatency, statistics::units::Tick::get(),
             "Longest DRAM cache (local) read, from sending it to the DRAM "
             "cache controller until its data returned"),
+    ADD_STAT(totRdHitLat, statistics::units::Tick::get(),
+            "Total read-hit latency, arrival to reply"),
+    ADD_STAT(rdHitLatSamples, statistics::units::Count::get(),
+            "Read hits in totRdHitLat"),
+    ADD_STAT(avgRdHitLat, statistics::units::Rate<
+                statistics::units::Tick, statistics::units::Count>::get(),
+            "Average read-hit latency, arrival to reply"),
     ADD_STAT(totNumCRBFull,
             "Total number of packets conflicted yet couldn't "
             "enter confBuffer"),
@@ -2141,6 +2154,7 @@ PolicyManager::PolicyManagerStats::regStats()
     avgWrBWSys = (bytesWrittenSys) / simSeconds;
 
     avgGap = totGap / (readReqs + writeReqs);
+    avgRdHitLat = totRdHitLat / rdHitLatSamples;
 
 }
 
