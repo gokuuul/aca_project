@@ -62,6 +62,9 @@ parser.add_argument("--ff-checkpoint", default="")
 parser.add_argument("--restore", default="")
 parser.add_argument("--warmup-insts", type=int, default=0)
 parser.add_argument("--measure-insts", type=int, default=0)
+parser.add_argument("--dram-cache-size", default="1GiB",
+                    help="DRAM cache size: 1GiB = Table III (the paper "
+                         "configuration); 256MiB = item 4 diagnostic")
 parser.add_argument("--atomic-latency", default="",
                     help="fixed atomic-access latency of the DRAM-cache "
                          "managers (ndc_system.ATOMIC_LATENCY_NONE)")
@@ -85,7 +88,8 @@ else:
     core_sets = [processor.get_cores()]
 board = SimpleBoard(clk_freq=CPU_CLOCK, processor=processor,
                     memory=make_memory(args.memory,
-                                       atomic_latency=args.atomic_latency),
+                                       atomic_latency=args.atomic_latency,
+                                       cache_size=args.dram_cache_size),
                     cache_hierarchy=NDCCacheHierarchy())
 # the stdlib sets up the SE workload for the first binary; each core then
 # gets its own process (own pid, run directory, stdin)

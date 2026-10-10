@@ -146,10 +146,14 @@ class DRAMCacheMemory(AbstractMemorySystem):
                 dram=HBM3_6400_1x32(
                     range=AddrRange(0, size=chan_cache, masks=[1 << 6],
                                     intlvMatch=0),
+                    # one device per pseudo-channel holds its half of the
+                    # channel's cache (128 MiB at 1 GiB, as before)
+                    device_size=f"{chan_cache // 2}B",
                     in_addr_map=False, null=True),
                 dram_2=HBM3_6400_1x32(
                     range=AddrRange(0, size=chan_cache, masks=[1 << 6],
                                     intlvMatch=1),
+                    device_size=f"{chan_cache // 2}B",
                     in_addr_map=False, null=True),
             )
             for _ in range(channels)
@@ -240,6 +244,9 @@ class NDCMemory(DRAMCacheMemory):
                 range=AddrRange(0, size=chan_cache, masks=[1 << 6],
                                 intlvMatch=pc),
                 in_addr_map=False,
+                # one device per pseudo-channel: the NDC map takes the
+                # pseudo-channel's cache size from it (128 MiB at 1 GiB)
+                device_size=f"{chan_cache // 2}B",
                 ndc_ways=ways,
                 ndc_vb_entries=vb_entries,
                 ndc_local_bytes=f"{local_bytes}B",

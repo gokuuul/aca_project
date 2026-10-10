@@ -104,6 +104,9 @@ parser.add_argument("--atomic-latency", default="",
                     help="fixed atomic-access latency of the DRAM-cache "
                          "managers, e.g. 75048ps (= the 'none' system's, "
                          "ATOMIC_LATENCY_NONE)")
+parser.add_argument("--dram-cache-size", default="1GiB",
+                    help="DRAM cache size: 1GiB = Table III (the paper "
+                         "configuration); 256MiB = item 4 diagnostic")
 parser.add_argument("--checkpoint-at-roi-begin", default="",
                     help="at the first ROI begin (on KVM): save a "
                          "checkpoint here and end (Phase 4-mini item 3)")
@@ -230,7 +233,8 @@ configure_o3(processor.o3)
 board = X86Board(clk_freq=CPU_CLOCK, processor=processor,
                  memory=make_memory(args.memory, args.vb_entries,
                      args.ndc_eager_writes, args.diag_shadow,
-                     args.diag_replacement, args.atomic_latency),
+                     args.diag_replacement, args.atomic_latency,
+                     args.dram_cache_size),
                  cache_hierarchy=NDCCacheHierarchy())
 board.set_kernel_disk_workload(
     kernel=KernelResource(local_path=args.kernel),
