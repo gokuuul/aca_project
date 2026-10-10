@@ -34,7 +34,9 @@ def main():
     args = ap.parse_args()
     path = args.config
     if not path:
-        out = os.path.join(REPO, "ndc_runs/t21/se8")
+        out = os.path.join(os.environ.get("NDC_TEST_OUT",
+                                          os.path.join(REPO, "ndc_runs/t21")),
+                           "se8")
         subprocess.run(
             [GEM5, "-d", out, os.path.join(REPO, "configs/ndc/ndc_se.py"),
              "--memory", "dram_cache", "--cores", "8",

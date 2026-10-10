@@ -9,7 +9,11 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GEM5 = os.path.join(ROOT, "build", "X86", "gem5.opt")
-OUT = os.path.join(ROOT, "ndc_runs", "p3", "tests")
+# NDC_TEST_OUT replaces ndc_runs/p3 (regression re-runs keep the old
+# results); the scripted tests go to <it>/tests, the MemTest traces of
+# t310 to <it>
+BASE = os.environ.get("NDC_TEST_OUT", os.path.join(ROOT, "ndc_runs", "p3"))
+OUT = os.path.join(BASE, "tests")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ndc_model import Loc, NDCMap, local, phys  # noqa: E402

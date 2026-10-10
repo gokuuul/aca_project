@@ -13,10 +13,10 @@ import os
 import subprocess
 
 from ndc_check_trace import check, load
-from ndc_harness import GEM5, ROOT, Checks
+from ndc_harness import BASE, GEM5, ROOT, Checks
 
 c = Checks("T3.10 trace checker")
-P3 = os.path.join(ROOT, "ndc_runs", "p3")
+P3 = BASE
 runs = [("mt_trace16_v2", ["--memory", "ndc16"], 16),
         ("mt_trace_ndc8_v2", ["--memory", "ndc8"], 8),
         ("mt_trace_vb1_v2", ["--memory", "ndc16", "--vb-entries", "1"], 16)]
