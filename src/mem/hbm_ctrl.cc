@@ -478,15 +478,19 @@ HBMCtrl::drain()
 void
 HBMCtrl::drainResume()
 {
+    // MemCtrl::drainResume() updates isTimingMode (through startup()), so
+    // test the mode from before it; otherwise pseudo-channel 1 never
+    // starts its refresh after a switch to timing mode (and its DRAMPower
+    // command list grows without bound)
+    const bool was_timing = isTimingMode;
 
     MemCtrl::drainResume();
 
-    if (!isTimingMode && system()->isTimingMode()) {
-        // if we switched to timing mode, kick things into action,
-        // and behave as if we restored from a checkpoint
-        startup();
+    if (!was_timing && system()->isTimingMode()) {
+        // switched to timing mode: MemCtrl::drainResume() has run
+        // startup() and started pseudo-channel 0; start pseudo-channel 1
         pc1Int->startup();
-    } else if (isTimingMode && !system()->isTimingMode()) {
+    } else if (was_timing && !system()->isTimingMode()) {
         // if we switch from timing mode, stop the refresh events to
         // not cause issues with KVM
         if (pc1Int) {
