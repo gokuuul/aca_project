@@ -47,6 +47,9 @@ class NDCManager(AbstractMemory):
     wb_buffer_size = Param.Unsigned(64, "write-back buffer entries")
     static_frontend_latency = Param.Latency("10ns", "manager frontend")
     static_backend_latency = Param.Latency("10ns", "manager backend")
+    atomic_latency = Param.Latency(
+        "0ns", "latency of an atomic access; 0: frontend + backend"
+    )
     diag_shadow_lines = Param.UInt64(
         0,
         "diagnostic: lines of a fully associative LRU shadow cache for "

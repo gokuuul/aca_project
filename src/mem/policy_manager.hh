@@ -180,6 +180,8 @@ class PolicyManager : public AbstractMemory
 
     unsigned numColdMisses;
     float cacheWarmupRatio;
+    /** Latency of an atomic access; 0: tRP + tRCD_RD + tRL. */
+    const Tick atomicLatency;
     bool resetStatsWarmup;
 
     Tick prevArrival;
@@ -378,6 +380,8 @@ class PolicyManager : public AbstractMemory
     std::vector<bool> seenLines;
     /** Counting only: fully associative LRU shadow (diag_shadow_lines). */
     std::unique_ptr<NDCShadowLRU> shadow;
+    /** Atomic mode: update the tags as a timing access would. */
+    void atomicTagUpdate(PacketPtr pkt);
     void handleDirtyCacheLine(reqBufferEntry* orbEntry);
     bool checkConflictInDramCache(PacketPtr pkt);
     bool trySatisfyFunctionalFromCRB(PacketPtr pkt);

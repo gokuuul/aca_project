@@ -106,17 +106,29 @@ class NDCCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
 MEMORY_KINDS = ["dram_cache", "ndc16", "ndc8", "none"]
 
 
+# Atomic-access latency of the 'none' system at the 3.2 GHz board clock:
+# far bridge 30 ns (96 cycles of 313 ps, rounded up to whole cycles,
+# bridge.cc) + DDR4 tRP + tRCD + tCL = 45 ns (DRAMInterface::accessLatency).
+# The Phase 4-mini fast-forward (item 3) gives the DRAM-cache managers this
+# same latency, so every design runs the same guest timeline on atomic.
+ATOMIC_LATENCY_NONE = "75048ps"
+
+
 def make_memory(kind, vb_entries=16, eager_writes=False,
-                diag_shadow=False, replacement="paper"):
+                diag_shadow=False, replacement="paper", atomic_latency=""):
     """'dram_cache' (Table III, baseline policy), 'ndc16' / 'ndc8'
     (Native DRAM Cache, Phase 3) or 'none' (reference). diag_shadow and
-    replacement are diagnostic-only (Phase 4-mini item 2)."""
+    replacement are diagnostic-only (Phase 4-mini item 2); atomic_latency
+    (e.g. "75048ps") fixes the DRAM-cache managers' atomic-access latency
+    (the 'none' system's own atomic latency: see ATOMIC_LATENCY_NONE)."""
     if kind == "dram_cache":
-        return DRAMCacheMemory(diag_shadow=diag_shadow)
+        return DRAMCacheMemory(diag_shadow=diag_shadow,
+                               atomic_latency=atomic_latency)
     if kind in ("ndc16", "ndc8"):
         return NDCMemory(ways=16 if kind == "ndc16" else 8,
                          vb_entries=vb_entries, eager_writes=eager_writes,
-                         diag_shadow=diag_shadow, replacement=replacement)
+                         diag_shadow=diag_shadow, replacement=replacement,
+                         atomic_latency=atomic_latency)
     if kind == "none":
         return NoCacheMemory()
     raise ValueError(kind)

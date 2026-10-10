@@ -74,6 +74,11 @@ def _diag_shadow(on, chan_cache):
     return {"diag_shadow_lines": chan_cache // 64} if on else {}
 
 
+def _atomic_latency(latency):
+    """Fixed atomic-access latency of a manager, only when asked for."""
+    return {"atomic_latency": latency} if latency else {}
+
+
 def _add_far_link(owner, link_delay, mem_range, ctrl_latency):
     """Bridge (link_delay each way) into a DDR4-3200 controller. The bridge
     buffers hold 128 requests/responses, more than the ~40 in flight needed
@@ -97,7 +102,7 @@ class DRAMCacheMemory(AbstractMemorySystem):
                  channel_bits=(12, 13), policy="CascadeLakeNoPartWrs",
                  link_delay="30ns",
                  mem_ctrl_static_latency=DEFAULT_MEM_CTRL_STATIC_LATENCY,
-                 diag_shadow=False):
+                 diag_shadow=False, atomic_latency=""):
         super().__init__()
         self._ctrl_latency = mem_ctrl_static_latency
         self._size = _size(size)
@@ -127,6 +132,7 @@ class DRAMCacheMemory(AbstractMemorySystem):
                 tRP="7.5ns", tRCD_RD="7.5ns", tRL="7.5ns",
                 # counting only: 3C miss split (Phase 4-mini item 2)
                 **_diag_shadow(diag_shadow, chan_cache),
+                **_atomic_latency(atomic_latency),
             )
             for _ in range(channels)
         ]
@@ -214,7 +220,7 @@ class NDCMemory(DRAMCacheMemory):
                  link_delay="30ns",
                  mem_ctrl_static_latency=DEFAULT_MEM_CTRL_STATIC_LATENCY,
                  seed=1, eager_writes=False, diag_shadow=False,
-                 replacement="paper"):
+                 replacement="paper", atomic_latency=""):
         AbstractMemorySystem.__init__(self)
         self._ctrl_latency = mem_ctrl_static_latency
         self._size = _size(size)
@@ -251,7 +257,8 @@ class NDCMemory(DRAMCacheMemory):
                 static_frontend_latency="10ns",
                 static_backend_latency="10ns",
                 # diagnostic only: 3C miss split (Phase 4-mini item 2)
-                **_diag_shadow(diag_shadow, chan_cache))
+                **_diag_shadow(diag_shadow, chan_cache),
+                **_atomic_latency(atomic_latency))
             for _ in range(channels)
         ]
         # each controller names its manager (the manager cannot name the

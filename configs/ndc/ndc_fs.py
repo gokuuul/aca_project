@@ -100,6 +100,13 @@ parser.add_argument("--diag-replacement", default="paper",
                     choices=["paper", "random", "lru"],
                     help="NDC victim choice; random and lru are "
                          "diagnostic-only (paper: NDC Sec. IV-C)")
+parser.add_argument("--atomic-latency", default="",
+                    help="fixed atomic-access latency of the DRAM-cache "
+                         "managers, e.g. 75048ps (= the 'none' system's, "
+                         "ATOMIC_LATENCY_NONE)")
+parser.add_argument("--checkpoint-at-roi-begin", default="",
+                    help="at the first ROI begin (on KVM): save a "
+                         "checkpoint here and end (Phase 4-mini item 3)")
 parser.add_argument("--image", default=DEFAULT_IMAGE)
 parser.add_argument("--kernel", default=DEFAULT_KERNEL)
 parser.add_argument("--fast-forward", choices=["kvm", "atomic"],
@@ -223,7 +230,7 @@ configure_o3(processor.o3)
 board = X86Board(clk_freq=CPU_CLOCK, processor=processor,
                  memory=make_memory(args.memory, args.vb_entries,
                      args.ndc_eager_writes, args.diag_shadow,
-                     args.diag_replacement),
+                     args.diag_replacement, args.atomic_latency),
                  cache_hierarchy=NDCCacheHierarchy())
 board.set_kernel_disk_workload(
     kernel=KernelResource(local_path=args.kernel),
@@ -290,7 +297,7 @@ class RoiBeginHandler(WorkBeginExitHandler):
 
     @overrides(WorkBeginExitHandler)
     def _exit_simulation(self) -> bool:
-        return args.stop_at_roi_begin
+        return args.stop_at_roi_begin or bool(args.checkpoint_at_roi_begin)
 
     @overrides(WorkBeginExitHandler)
     def _process(self, simulator) -> None:
@@ -298,6 +305,14 @@ class RoiBeginHandler(WorkBeginExitHandler):
         if args.stop_at_roi_begin:
             print(f"ROI begin at tick {m5.curTick()} on {current['cores']}"
                   " cores: stopping", flush=True)
+            return
+        if args.checkpoint_at_roi_begin:
+            # Phase 4-mini item 3: one checkpoint per workload at its ROI
+            # begin; each design restores it and fast-forwards on atomic
+            # with its own DRAM cache
+            simulator.save_checkpoint(args.checkpoint_at_roi_begin)
+            print(f"ROI begin at tick {m5.curTick()}: checkpoint saved in "
+                  f"{args.checkpoint_at_roi_begin}", flush=True)
             return
         if method and (roi_count["begin"] > 1 or args.restore):
             # a restored run's method started at the restore; its first
@@ -383,7 +398,12 @@ class RoiEndHandler(WorkEndExitHandler):
 simulator = Simulator(board=board,
                       on_exit_event={ExitEvent.MAX_INSTS: phases.events()})
 phases.simulator = simulator
-if args.restore and (args.warmup_insts or args.measure_insts):
+if args.restore and args.ff_insts:
+    # restored at the ROI begin on the atomic cores: fast-forward with
+    # this design's DRAM cache, then warm up and measure on O3 (item 3)
+    simulator._instantiate()
+    phases.start("fast-forward", args.ff_insts)
+elif args.restore and (args.warmup_insts or args.measure_insts):
     # restored on the atomic cores: switch to O3 after one instruction
     simulator._instantiate()
     phases.start("restore", 1)

@@ -63,6 +63,7 @@ PolicyManager::PolicyManager(const PolicyManagerParams &p):
     tRL(p.tRL),
     numColdMisses(0),
     cacheWarmupRatio(p.cache_warmup_ratio),
+    atomicLatency(p.atomic_latency),
     resetStatsWarmup(false),
     retryLLC(false), retryLLCFarMemWr(false),
     retryLocMemRead(false), retryFarMemRead(false),
@@ -101,6 +102,12 @@ PolicyManager::recvAtomic(PacketPtr pkt)
     panic_if(pkt->cacheResponding(), "Should not see packets where cache "
              "is responding");
 
+    // the DRAM cache is warmed during an atomic fast-forward (Phase 4-mini
+    // item 3): in atomic mode the tags follow the accesses as in timing
+    // mode; not in atomic_noncaching (KVM), where caches are bypassed
+    if (!system()->bypassCaches() && (pkt->isRead() || pkt->isWrite()))
+        atomicTagUpdate(pkt);
+
     // do the actual memory access and turn the packet into a response
     access(pkt);
 
@@ -110,17 +117,50 @@ PolicyManager::recvAtomic(PacketPtr pkt)
         // also this latency can't be 0
         // panic("Can't handle this process --> implement accessLatency() "
         //         "according to your interface. pkt: %s\n", pkt->print());
-        return accessLatency();
+        return atomicLatency ? atomicLatency : accessLatency();
     }
 
     return 0;
+}
+
+void
+PolicyManager::atomicTagUpdate(PacketPtr pkt)
+{
+    // the timing-mode rule (CascadeLakeNoPartWrs, direct-mapped,
+    // write-allocate): a read miss fills the line clean, a read hit keeps
+    // D, a write sets D. The data always lives in the backing store, so a
+    // dirty victim needs no write-back here.
+    const Addr addr = pkt->getAddr();
+    tagMetaStoreEntry &e = tagMetadataStore.at(returnIndexDC(addr));
+    const bool hit = e.validLine && e.tagDC == returnTagDC(addr);
+    if (!hit) {
+        // cold-miss tracking and the shadow model see the fast-forward
+        // too: a line first touched there is not cold in the window
+        const Addr line = getAddrRange().removeIntlvBits(addr) / blockSize;
+        if (seenLines.empty())
+            seenLines.assign(getAddrRange().size() / blockSize, false);
+        seenLines[line] = true;
+        e.tagDC = returnTagDC(addr);
+        e.indexDC = returnIndexDC(addr);
+        e.validLine = true;
+        e.dirtyLine = false;
+        e.farMemAddr = addr & ~Addr(blockSize - 1);
+    }
+    if (shadow)
+        shadow->access(getAddrRange().removeIntlvBits(addr) / blockSize);
+    if (pkt->isWrite())
+        e.dirtyLine = true;
 }
 
 Tick
 PolicyManager::recvAtomicBackdoor(PacketPtr pkt, MemBackdoorPtr &backdoor)
 {
     Tick latency = recvAtomic(pkt);
-    getBackdoor(backdoor);
+    // a backdoor would let later accesses skip the tag updates of an
+    // atomic fast-forward (Phase 4-mini item 3); only atomic_noncaching
+    // (KVM), where the DRAM cache is bypassed, gets one
+    if (system()->bypassCaches())
+        getBackdoor(backdoor);
     return latency;
 }
 

@@ -263,6 +263,8 @@ class NDCManager : public AbstractMemory
     const unsigned wbMaxSize;
     const Tick frontendLatency;
     const Tick backendLatency;
+    /** Latency of an atomic access; 0: frontend + backend. */
+    const Tick atomicLatency;
     RequestorID locRequestor = Request::invldRequestorId;
     RequestorID farRequestor = Request::invldRequestorId;
 

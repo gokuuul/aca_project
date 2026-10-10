@@ -59,6 +59,8 @@ class PolicyManager(AbstractMemory):
     always_dirty = Param.Bool(False, "Control flag for enforcing clean/dirty")
     static_frontend_latency = Param.Latency("10ns", "Static frontend latency")
     static_backend_latency = Param.Latency("10ns", "Static backend latency")
+    atomic_latency = Param.Latency("0ns", "latency of an atomic access; "
+        "0: tRP + tRCD_RD + tRL")
     diag_shadow_lines = Param.UInt64(0, "counting only: lines of a fully "
         "associative LRU shadow cache for the capacity/conflict split of "
         "misses; 0 = off")

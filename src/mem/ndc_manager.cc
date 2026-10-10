@@ -69,6 +69,7 @@ NDCManager::NDCManager(const NDCManagerParams &p)
       wbMaxSize(p.wb_buffer_size),
       frontendLatency(p.static_frontend_latency),
       backendLatency(p.static_backend_latency),
+      atomicLatency(p.atomic_latency),
       locSendEvent([this] { processLocSend(); }, name() + ".locSend"),
       farSendEvent([this] { processFarSend(); }, name() + ".farSend"),
       retryCheckEvent([this] { processRetryCheck(); },
@@ -707,8 +708,14 @@ NDCManager::recvAtomic(PacketPtr pkt)
     uint8_t buf[LINE];
     int way;
     const bool hit = dev.read(loc, buf, way) != NDCDevice::ReadResult::Miss;
-    if (!hit)
+    if (!hit) {
         readMain(line, buf);
+        // cold-miss tracking and the shadow model see an atomic
+        // fast-forward too (Phase 4-mini item 3)
+        firstMiss(line);
+    }
+    if (shadow)
+        shadow->access(line);
     bool wrote = false;
     if (pkt->isRead()) {
         pkt->setData(buf + off);
@@ -731,7 +738,7 @@ NDCManager::recvAtomic(PacketPtr pkt)
     }
     if (pkt->needsResponse())
         pkt->makeResponse();
-    return frontendLatency + backendLatency;
+    return atomicLatency ? atomicLatency : frontendLatency + backendLatency;
 }
 
 void
