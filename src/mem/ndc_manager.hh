@@ -193,6 +193,8 @@ class NDCManager : public AbstractMemory
         bool missed = false;
         /** The shadow model held the line when this request started. */
         bool shadowHit = false;
+        /** A read miss: when the manager learnt it (item 5 split). */
+        Tick missKnown = 0;
     };
 
     // --- request side -----------------------------------------------------
@@ -310,6 +312,9 @@ class NDCManager : public AbstractMemory
         statistics::Scalar resRefused;
         statistics::Scalar totReadHitLat;
         statistics::Scalar totReadMissLat;
+        statistics::Scalar totReadMissDetectLat;
+        statistics::Scalar totReadMissFarLat;
+        statistics::Scalar readMissFarReads;
         statistics::Formula avgReadHitLat;
         statistics::Formula avgReadMissLat;
         statistics::Scalar locBytesRead;

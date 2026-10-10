@@ -679,6 +679,18 @@ PolicyManager::farMemRecvTimingResp(PacketPtr pkt)
 
         orbEntry->farRdExit = curTick();
 
+        // counting only (Phase 4-mini item 5): a read miss, split into
+        // arrival -> tag check done, tag check -> far data; the reply
+        // pays frontend + 2 x backend latency, as for the NDC manager
+        if (orbEntry->owPkt->isRead()) {
+            polManStats.totRdMissLat += curTick() + frontendLatency +
+                2 * backendLatency - orbEntry->arrivalTick;
+            polManStats.totRdMissDetectLat +=
+                orbEntry->locRdExit - orbEntry->arrivalTick;
+            polManStats.totRdMissFarLat += curTick() - orbEntry->locRdExit;
+            polManStats.rdMissFarSamples++;
+        }
+
         // IMPORTANT:
         // orbEntry should not be used as the passed argument in setNextState and
         // handleNextState functions, reason: it's possible that orbEntry may be
@@ -2066,6 +2078,14 @@ PolicyManager::PolicyManagerStats::PolicyManagerStats(PolicyManager &_polMan)
             "cache controller until its data returned"),
     ADD_STAT(numCompulsoryMisses, statistics::units::Count::get(),
             "Misses to a line never missed before in this run"),
+    ADD_STAT(totRdMissLat, statistics::units::Tick::get(),
+            "Read misses: arrival to reply (counting only)"),
+    ADD_STAT(totRdMissDetectLat, statistics::units::Tick::get(),
+            "Read misses: arrival to the end of the tag-check read"),
+    ADD_STAT(totRdMissFarLat, statistics::units::Tick::get(),
+            "Read misses: end of the tag-check read to the far data"),
+    ADD_STAT(rdMissFarSamples, statistics::units::Count::get(),
+            "Read misses in the three sums above"),
     ADD_STAT(numCapacityMisses, statistics::units::Count::get(),
             "Non-compulsory misses that a fully associative LRU cache of "
             "the same size also has (only with diag_shadow_lines)"),

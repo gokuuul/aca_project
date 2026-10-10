@@ -511,8 +511,11 @@ NDCManager::locRecvTimingResp(PacketPtr pkt)
             break;
           case NDCCmd::Result::Miss: {
             e->missed = true;
-            if (!e->isWrite)
+            if (!e->isWrite) {
                 ++ndcStats.readMisses;
+                e->missKnown = curTick();
+                ndcStats.totReadMissDetectLat += curTick() - e->arrival;
+            }
             else
                 ++ndcStats.writeMisses;     // a partial write's RD
             classifyMiss(e);
@@ -652,6 +655,10 @@ NDCManager::farRecvTimingResp(PacketPtr pkt)
              "is not busy", name(), line);
     Entry *e = it->second;
     assert(e->state == Entry::State::WaitFarRd);
+    if (!e->isWrite) {
+        ndcStats.totReadMissFarLat += curTick() - e->missKnown;
+        ++ndcStats.readMissFarReads;
+    }
     uint8_t buf[LINE];
     auto wb = wbBuffer.find(line);
     if (wb != wbBuffer.end())
@@ -911,6 +918,13 @@ NDCManager::NDCManagerStats::NDCManagerStats(NDCManager &m)
                "total read-hit latency, arrival to reply"),
       ADD_STAT(totReadMissLat, statistics::units::Tick::get(),
                "total read-miss latency, arrival to reply"),
+      ADD_STAT(totReadMissDetectLat, statistics::units::Tick::get(),
+               "read misses: arrival to the miss response at the manager"),
+      ADD_STAT(totReadMissFarLat, statistics::units::Tick::get(),
+               "read misses that read main memory: miss response to the "
+               "far data at the manager"),
+      ADD_STAT(readMissFarReads, statistics::units::Count::get(),
+               "read misses that read main memory"),
       ADD_STAT(avgReadHitLat, statistics::units::Rate<
                    statistics::units::Tick, statistics::units::Count>::get(),
                "average read-hit latency (set and VB hits)"),

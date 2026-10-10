@@ -456,6 +456,10 @@ class PolicyManager : public AbstractMemory
       statistics::Scalar totNumRespBackpressure;
       statistics::Scalar maxLocRdLatency;
       statistics::Scalar numCompulsoryMisses;
+      statistics::Scalar totRdMissLat;
+      statistics::Scalar totRdMissDetectLat;
+      statistics::Scalar totRdMissFarLat;
+      statistics::Scalar rdMissFarSamples;
       statistics::Scalar numCapacityMisses;
       statistics::Scalar numConflictMisses;
       statistics::Scalar totRdHitLat;
