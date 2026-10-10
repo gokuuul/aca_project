@@ -68,6 +68,12 @@ def _size(s):
 DEFAULT_MEM_CTRL_STATIC_LATENCY = "10ns"
 
 
+def _diag_shadow(on, chan_cache):
+    """Diagnostic shadow-cache parameter, only when asked for (the
+    defaults stay off)."""
+    return {"diag_shadow_lines": chan_cache // 64} if on else {}
+
+
 def _add_far_link(owner, link_delay, mem_range, ctrl_latency):
     """Bridge (link_delay each way) into a DDR4-3200 controller. The bridge
     buffers hold 128 requests/responses, more than the ~40 in flight needed
@@ -90,7 +96,8 @@ class DRAMCacheMemory(AbstractMemorySystem):
     def __init__(self, size="2GiB", cache_size="1GiB", channels=4,
                  channel_bits=(12, 13), policy="CascadeLakeNoPartWrs",
                  link_delay="30ns",
-                 mem_ctrl_static_latency=DEFAULT_MEM_CTRL_STATIC_LATENCY):
+                 mem_ctrl_static_latency=DEFAULT_MEM_CTRL_STATIC_LATENCY,
+                 diag_shadow=False):
         super().__init__()
         self._ctrl_latency = mem_ctrl_static_latency
         self._size = _size(size)
@@ -118,6 +125,8 @@ class DRAMCacheMemory(AbstractMemorySystem):
                 always_dirty=False,
                 # HBM3 numbers for the atomic-mode latency estimate only
                 tRP="7.5ns", tRCD_RD="7.5ns", tRL="7.5ns",
+                # counting only: 3C miss split (Phase 4-mini item 2)
+                **_diag_shadow(diag_shadow, chan_cache),
             )
             for _ in range(channels)
         ]
@@ -204,7 +213,8 @@ class NDCMemory(DRAMCacheMemory):
                  channel_bits=(12, 13), ways=16, vb_entries=16,
                  link_delay="30ns",
                  mem_ctrl_static_latency=DEFAULT_MEM_CTRL_STATIC_LATENCY,
-                 seed=1, eager_writes=False):
+                 seed=1, eager_writes=False, diag_shadow=False,
+                 replacement="paper"):
         AbstractMemorySystem.__init__(self)
         self._ctrl_latency = mem_ctrl_static_latency
         self._size = _size(size)
@@ -227,7 +237,10 @@ class NDCMemory(DRAMCacheMemory):
                 ndc_ways=ways,
                 ndc_vb_entries=vb_entries,
                 ndc_local_bytes=f"{local_bytes}B",
-                ndc_seed=seed + 2 * ch + pc)
+                ndc_seed=seed + 2 * ch + pc,
+                # diagnostic only; "paper" is NDC Sec. IV-C
+                **({} if replacement == "paper"
+                   else {"ndc_diag_replacement": replacement}))
 
         self.managers = [
             NDCManager(
@@ -236,7 +249,9 @@ class NDCMemory(DRAMCacheMemory):
                 crb_max_size=32,
                 wb_buffer_size=64,
                 static_frontend_latency="10ns",
-                static_backend_latency="10ns")
+                static_backend_latency="10ns",
+                # diagnostic only: 3C miss split (Phase 4-mini item 2)
+                **_diag_shadow(diag_shadow, chan_cache))
             for _ in range(channels)
         ]
         # each controller names its manager (the manager cannot name the

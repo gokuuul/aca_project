@@ -75,6 +75,8 @@ NDCManager::NDCManager(const NDCManagerParams &p)
                       name() + ".retryCheck"),
       ndcStats(*this)
 {
+    if (p.diag_shadow_lines)
+        shadow = std::make_unique<NDCShadowLRU>(p.diag_shadow_lines);
 }
 
 void
@@ -108,6 +110,17 @@ NDCManager::firstMiss(Addr line)
         return false;
     seenLines[i] = true;
     return true;
+}
+
+void
+NDCManager::classifyMiss(const Entry *e)
+{
+    if (firstMiss(e->line))
+        ++ndcStats.coldMisses;
+    else if (shadow && !e->shadowHit)
+        ++ndcStats.capacityMisses;
+    else if (shadow)
+        ++ndcStats.conflictMisses;
 }
 
 Port &
@@ -292,6 +305,8 @@ NDCManager::startRequest(PacketPtr pkt)
     e->line = lineOf(pkt->getAddr());
     e->loc = locate(e->line);
     e->arrival = curTick();
+    if (shadow)
+        e->shadowHit = shadow->access(e->line);
     assert(!orb.count(e->line));
     orb[e->line] = e;
 
@@ -500,8 +515,7 @@ NDCManager::locRecvTimingResp(PacketPtr pkt)
                 ++ndcStats.readMisses;
             else
                 ++ndcStats.writeMisses;     // a partial write's RD
-            if (firstMiss(line))
-                ++ndcStats.coldMisses;
+            classifyMiss(e);
             // NDC_TASK Sec. 7.2: a rescued victim may wait in the WB
             // buffer; check it before main memory
             auto wb = wbBuffer.find(line);
@@ -536,8 +550,7 @@ NDCManager::locRecvTimingResp(PacketPtr pkt)
         if (e->isWrite && e->wrSize == LINE &&
             cmd->result != NDCCmd::Result::WrHit) {
             ++ndcStats.writeMisses;
-            if (firstMiss(line))
-                ++ndcStats.coldMisses;
+            classifyMiss(e);
         }
         finish(e);
     }
@@ -872,6 +885,12 @@ NDCManager::NDCManagerStats::NDCManagerStats(NDCManager &m)
       ADD_STAT(coldMisses, statistics::units::Count::get(),
                "misses (read or write) to a line never in the cache "
                "since the run started"),
+      ADD_STAT(capacityMisses, statistics::units::Count::get(),
+               "non-cold misses that a fully associative LRU cache of the "
+               "same size also has (only with diag_shadow_lines)"),
+      ADD_STAT(conflictMisses, statistics::units::Count::get(),
+               "non-cold misses that a fully associative LRU cache of the "
+               "same size does not have (only with diag_shadow_lines)"),
       ADD_STAT(fills, statistics::units::Count::get(),
                "fills (WR with D = 0) after read misses"),
       ADD_STAT(locRDs, statistics::units::Count::get(), "RD commands sent"),

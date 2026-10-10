@@ -84,6 +84,8 @@ PolicyManager::PolicyManager(const PolicyManagerParams &p):
 
     tagMetadataStore.resize(dramCacheSize/blockSize);
 
+    if (p.diag_shadow_lines)
+        shadow = std::make_unique<NDCShadowLRU>(p.diag_shadow_lines);
 }
 
 Tick
@@ -1576,6 +1578,12 @@ PolicyManager::checkHitOrMiss(reqBufferEntry* orbEntry)
 
     orbEntry->isHit = currValid && (orbEntry->tagDC == tagMetadataStore.at(orbEntry->indexDC).tagDC);
 
+    // counting only (Phase 4-mini item 2): fully associative LRU shadow
+    // of the same size, for the capacity/conflict split of misses
+    const Addr line = getAddrRange().removeIntlvBits(
+        orbEntry->owPkt->getAddr()) / blockSize;
+    const bool shadowHit = shadow && shadow->access(line);
+
     // orbEntry->isHit = alwaysHit;
 
     if (orbEntry->isHit) {
@@ -1605,11 +1613,13 @@ PolicyManager::checkHitOrMiss(reqBufferEntry* orbEntry)
         // counting only: first miss to this line since the run started
         if (seenLines.empty())
             seenLines.assign(getAddrRange().size() / blockSize, false);
-        Addr line = getAddrRange().removeIntlvBits(
-            orbEntry->owPkt->getAddr()) / blockSize;
         if (!seenLines[line]) {
             seenLines[line] = true;
             polManStats.numCompulsoryMisses++;
+        } else if (shadow && !shadowHit) {
+            polManStats.numCapacityMisses++;
+        } else if (shadow) {
+            polManStats.numConflictMisses++;
         }
 
         if (currValid) {
@@ -2056,6 +2066,12 @@ PolicyManager::PolicyManagerStats::PolicyManagerStats(PolicyManager &_polMan)
             "cache controller until its data returned"),
     ADD_STAT(numCompulsoryMisses, statistics::units::Count::get(),
             "Misses to a line never missed before in this run"),
+    ADD_STAT(numCapacityMisses, statistics::units::Count::get(),
+            "Non-compulsory misses that a fully associative LRU cache of "
+            "the same size also has (only with diag_shadow_lines)"),
+    ADD_STAT(numConflictMisses, statistics::units::Count::get(),
+            "Non-compulsory misses that a fully associative LRU cache of "
+            "the same size does not have (only with diag_shadow_lines)"),
     ADD_STAT(totRdHitLat, statistics::units::Tick::get(),
             "Total read-hit latency, arrival to reply"),
     ADD_STAT(rdHitLatSamples, statistics::units::Count::get(),

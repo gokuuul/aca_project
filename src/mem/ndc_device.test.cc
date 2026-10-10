@@ -316,3 +316,73 @@ TEST(NDCDevice, FunctionalAndWriteback)
     f.dev.invalidateAll();
     EXPECT_EQ(f.dev.read(l, out, way), NDCDevice::ReadResult::Miss);
 }
+
+TEST(NDCDevice, CleanVictimWithDirtyFlag)
+{
+    // Phase 4-mini item 2 (diagnostic): paper rule evicts a clean line
+    // while a dirty one stays; the flag says so
+    Fixture f;
+    uint8_t in[64] = {};
+    int way;
+    for (uint64_t t = 0; t < 16; ++t)
+        f.dev.write(f.line(t), in, t == 15, way);   // one dirty line
+    EXPECT_EQ(f.dev.write(f.line(16), in, false, way),
+              NDCDevice::WriteResult::MissClean);
+    EXPECT_TRUE(f.dev.lastCleanVictimWithDirty);
+
+    Fixture g;                                      // all clean
+    for (uint64_t t = 0; t < 16; ++t)
+        g.dev.write(g.line(t), in, false, way);
+    g.dev.write(g.line(16), in, false, way);
+    EXPECT_FALSE(g.dev.lastCleanVictimWithDirty);
+}
+
+TEST(NDCDevice, DiagnosticLruEvictsLeastRecentlyUsed)
+{
+    Fixture f;
+    f.dev.setReplacement(NDCDevice::Replacement::LRU);
+    uint8_t in[64] = {}, out[64];
+    int way;
+    for (uint64_t t = 0; t < 16; ++t)
+        f.dev.write(f.line(t), in, false, way);
+    f.dev.read(f.line(0), out, way);                // 1 is now the LRU
+    f.dev.write(f.line(16), in, false, way);
+    EXPECT_EQ(f.dev.read(f.line(1), out, way), NDCDevice::ReadResult::Miss);
+    EXPECT_EQ(f.dev.read(f.line(0), out, way), NDCDevice::ReadResult::Hit);
+}
+
+TEST(NDCDevice, DiagnosticRandomIgnoresCleanDirty)
+{
+    // 15 clean + 1 dirty: the paper rule never evicts the dirty line, the
+    // random variant sometimes does
+    unsigned dirty_evictions = 0;
+    for (int trial = 0; trial < 200; ++trial) {
+        Fixture f;
+        f.rng.seed(trial);
+        f.dev.setReplacement(NDCDevice::Replacement::Random);
+        uint8_t in[64] = {};
+        int way;
+        for (uint64_t t = 0; t < 16; ++t)
+            f.dev.write(f.line(t), in, t == 15, way);
+        dirty_evictions += f.dev.write(f.line(16), in, false, way) ==
+                           NDCDevice::WriteResult::MissDirty;
+    }
+    EXPECT_GT(dirty_evictions, 0u);
+    EXPECT_LT(dirty_evictions, 200u);
+}
+
+TEST(NDCDevice, SetOccupancyHistogram)
+{
+    Fixture f;
+    const auto empty = f.dev.setOccupancy();
+    ASSERT_EQ(empty.size(), f.map.ways() + 1);
+    const uint64_t sets = empty[0];
+    EXPECT_EQ(sets, f.map.setsPerPC());
+    uint8_t in[64] = {};
+    int way;
+    for (uint64_t t = 0; t < 3; ++t)
+        f.dev.write(f.line(t), in, false, way);
+    const auto h = f.dev.setOccupancy();
+    EXPECT_EQ(h[3], 1u);
+    EXPECT_EQ(h[0], sets - 1);
+}

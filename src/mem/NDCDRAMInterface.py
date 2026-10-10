@@ -57,3 +57,8 @@ class NDCDRAMInterface(DRAMInterface):
     ndc_pc_bit = Param.Unsigned(6, "address bit of the pseudo-channel")
     ndc_bg0_bit = Param.Unsigned(7, "address bit of bank group bit 0")
     ndc_seed = Param.UInt32(1, "seed of the random victim choice")
+    ndc_diag_replacement = Param.String(
+        "paper",
+        "victim choice: paper (NDC Sec. IV-C, the default); random or lru "
+        "are diagnostic-only variants (Phase 4-mini item 2)",
+    )

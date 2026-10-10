@@ -183,7 +183,24 @@ class NDCDevice
     bool dirty(const NDCLocation &loc, unsigned way) const;
     uint64_t tag(const NDCLocation &loc, unsigned way) const;
 
+    /** Victim choice among valid ways: Paper is NDC Sec. IV-C (clean
+     *  before dirty, random inside the class) and the default; Random
+     *  (ignores clean/dirty) and LRU are diagnostic-only variants
+     *  (Phase 4-mini item 2). An invalid way is always taken first. */
+    enum class Replacement { Paper, Random, LRU };
+    void setReplacement(Replacement r);
+
+    /** Diagnostic: the last write() evicted a clean line while the set
+     *  still held dirty lines. */
+    bool lastCleanVictimWithDirty = false;
+
+    /** Diagnostic: element n = number of sets of this pseudo-channel that
+     *  hold n valid lines. */
+    std::vector<uint64_t> setOccupancy() const;
+
   private:
+    /** LRU variant: mark the way as most recently used. */
+    void touch(const NDCLocation &loc, unsigned way);
     void setMetadata(const NDCLocation &loc, unsigned way, uint64_t tag,
                      bool valid, bool dirty);
     int findWay(const NDCLocation &loc) const;
@@ -200,6 +217,11 @@ class NDCDevice
     std::vector<std::deque<Victim>> vbs;
     /** Rescued victims not yet received by the manager, oldest first. */
     std::deque<Victim> rescued;
+
+    Replacement replacement = Replacement::Paper;
+    /** LRU variant only: last use of each (set, way). */
+    std::vector<uint64_t> lastUse;
+    uint64_t useClock = 0;
 };
 
 } // namespace memory

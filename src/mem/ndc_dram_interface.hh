@@ -123,6 +123,7 @@ class NDCDRAMInterface : public DRAMInterface
 
     const NDCAddrMap map;
     const unsigned vbSize;
+    const NDCDevice::Replacement replacement;
     const Tick compareDelay;
     const unsigned tagBeats;
     const Tick dirtyEvictExtraDelay;
@@ -138,6 +139,10 @@ class NDCDRAMInterface : public DRAMInterface
     struct NDCStats : public statistics::Group
     {
         NDCStats(NDCDRAMInterface &intf);
+        /** Fills setOccupancy from the device (diagnostic). */
+        void preDumpStats() override;
+
+        NDCDRAMInterface &intf;
 
         statistics::Scalar rdHits;
         statistics::Scalar rdHitsRowHit;
@@ -153,6 +158,9 @@ class NDCDRAMInterface : public DRAMInterface
         statistics::Scalar resIssued;
         statistics::Distribution vbOccupancy;
         statistics::Scalar vbOccupancyMax;
+        // diagnostics (Phase 4-mini item 2)
+        statistics::Scalar cleanVictimsWithDirty;
+        statistics::Vector setOccupancy;
     } ndcStats;
 };
 

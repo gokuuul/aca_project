@@ -91,6 +91,15 @@ parser.add_argument("--gapbs-map-once", action="store_true",
                          "called once: the image's binary calls it in "
                          "every trial and the m5 library exits the program "
                          "at the second call, so -n > 1 never ran (A4.7)")
+parser.add_argument("--diag-shadow", action="store_true",
+                    help="diagnostic: split misses into cold / capacity / "
+                         "conflict with a fully associative LRU shadow "
+                         "cache of the same size (~80 B of host memory per "
+                         "cache line)")
+parser.add_argument("--diag-replacement", default="paper",
+                    choices=["paper", "random", "lru"],
+                    help="NDC victim choice; random and lru are "
+                         "diagnostic-only (paper: NDC Sec. IV-C)")
 parser.add_argument("--image", default=DEFAULT_IMAGE)
 parser.add_argument("--kernel", default=DEFAULT_KERNEL)
 parser.add_argument("--fast-forward", choices=["kvm", "atomic"],
@@ -213,7 +222,8 @@ configure_o3(processor.o3)
 
 board = X86Board(clk_freq=CPU_CLOCK, processor=processor,
                  memory=make_memory(args.memory, args.vb_entries,
-                     args.ndc_eager_writes),
+                     args.ndc_eager_writes, args.diag_shadow,
+                     args.diag_replacement),
                  cache_hierarchy=NDCCacheHierarchy())
 board.set_kernel_disk_workload(
     kernel=KernelResource(local_path=args.kernel),

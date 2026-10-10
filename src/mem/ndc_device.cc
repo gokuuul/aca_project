@@ -150,6 +150,7 @@ NDCDevice::read(const NDCLocation &loc, uint8_t *out, int &way)
     way = findWay(loc);
     if (way >= 0) {
         std::memcpy(out, &data[dataOffset(loc, way)], LINE);
+        touch(loc, way);
         return ReadResult::Hit;
     }
     int vb_idx = findInVB(loc);
@@ -166,13 +167,12 @@ NDCDevice::write(const NDCLocation &loc, const uint8_t *in, bool d,
 {
     way = findWay(loc);
     WriteResult result = WriteResult::Hit;
+    lastCleanVictimWithDirty = false;
     if (way >= 0) {
         // write hit: keep D if the line was already dirty (a fill never
         // hits: it follows an RD miss, but keep the rule simple and safe)
         d = d || dirty(loc, way);
     } else {
-        // NDC Sec. IV-C: victim priority invalid > clean > dirty, random
-        // inside the class
         std::vector<unsigned> invalid, clean, dirty_ways;
         for (unsigned w = 0; w < map.ways(); ++w) {
             if (!valid(loc, w))
@@ -182,15 +182,32 @@ NDCDevice::write(const NDCLocation &loc, const uint8_t *in, bool d,
             else
                 dirty_ways.push_back(w);
         }
-        const std::vector<unsigned> &cls =
-            !invalid.empty() ? invalid : (!clean.empty() ? clean
-                                                         : dirty_ways);
-        way = cls[pick(cls.size())];
+        if (!invalid.empty()) {
+            way = invalid[pick(invalid.size())];
+        } else if (replacement == Replacement::Paper) {
+            // NDC Sec. IV-C: victim priority invalid > clean > dirty,
+            // random inside the class
+            const std::vector<unsigned> &cls =
+                !clean.empty() ? clean : dirty_ways;
+            way = cls[pick(cls.size())];
+        } else if (replacement == Replacement::Random) {
+            way = pick(map.ways());     // diagnostic: ignores clean/dirty
+        } else {
+            way = 0;                    // diagnostic: least recently used
+            for (unsigned w = 1; w < map.ways(); ++w) {
+                if (lastUse[metadataOffset(loc, w) / METADATA_BYTES_PER_WAY] <
+                    lastUse[metadataOffset(loc, way) /
+                            METADATA_BYTES_PER_WAY])
+                    way = w;
+            }
+        }
+        lastCleanVictimWithDirty = invalid.empty() && !dirty(loc, way) &&
+                                   !dirty_ways.empty();
         if (victim_tag && invalid.empty())
             *victim_tag = tag(loc, way);
         if (!invalid.empty()) {
             result = WriteResult::MissInvalid;
-        } else if (!clean.empty()) {
+        } else if (!dirty(loc, way)) {
             result = WriteResult::MissClean;
         } else {
             // NDC Sec. IV-C: the dirty victim (data + metadata) moves to
@@ -210,7 +227,39 @@ NDCDevice::write(const NDCLocation &loc, const uint8_t *in, bool d,
     }
     std::memcpy(&data[dataOffset(loc, way)], in, LINE);
     setMetadata(loc, way, loc.tag, true, d);
+    touch(loc, way);
     return result;
+}
+
+void
+NDCDevice::setReplacement(Replacement r)
+{
+    replacement = r;
+    if (r == Replacement::LRU)
+        lastUse.assign(metadata.size() / METADATA_BYTES_PER_WAY, 0);
+}
+
+void
+NDCDevice::touch(const NDCLocation &loc, unsigned way)
+{
+    if (replacement == Replacement::LRU)
+        lastUse[metadataOffset(loc, way) / METADATA_BYTES_PER_WAY] =
+            ++useClock;
+}
+
+std::vector<uint64_t>
+NDCDevice::setOccupancy() const
+{
+    const unsigned ways = map.ways();
+    std::vector<uint64_t> hist(ways + 1, 0);
+    for (uint64_t s = 0; s < map.setsPerPC(); ++s) {
+        unsigned n = 0;
+        for (unsigned w = 0; w < ways; ++w)
+            n += metadata[(s * ways + w) * METADATA_BYTES_PER_WAY + 2] &
+                 FLAG_V;
+        ++hist[n];
+    }
+    return hist;
 }
 
 bool

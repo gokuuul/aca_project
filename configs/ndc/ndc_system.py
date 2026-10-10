@@ -106,14 +106,17 @@ class NDCCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
 MEMORY_KINDS = ["dram_cache", "ndc16", "ndc8", "none"]
 
 
-def make_memory(kind, vb_entries=16, eager_writes=False):
+def make_memory(kind, vb_entries=16, eager_writes=False,
+                diag_shadow=False, replacement="paper"):
     """'dram_cache' (Table III, baseline policy), 'ndc16' / 'ndc8'
-    (Native DRAM Cache, Phase 3) or 'none' (reference)."""
+    (Native DRAM Cache, Phase 3) or 'none' (reference). diag_shadow and
+    replacement are diagnostic-only (Phase 4-mini item 2)."""
     if kind == "dram_cache":
-        return DRAMCacheMemory()
+        return DRAMCacheMemory(diag_shadow=diag_shadow)
     if kind in ("ndc16", "ndc8"):
         return NDCMemory(ways=16 if kind == "ndc16" else 8,
-                         vb_entries=vb_entries, eager_writes=eager_writes)
+                         vb_entries=vb_entries, eager_writes=eager_writes,
+                         diag_shadow=diag_shadow, replacement=replacement)
     if kind == "none":
         return NoCacheMemory()
     raise ValueError(kind)

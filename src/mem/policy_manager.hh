@@ -48,6 +48,7 @@
 #include "enums/Policy.hh"
 #include "mem/mem_ctrl.hh"
 #include "mem/mem_interface.hh"
+#include "mem/ndc_shadow_lru.hh"
 #include "mem/packet.hh"
 #include "mem/qport.hh"
 #include "mem/request.hh"
@@ -375,6 +376,8 @@ class PolicyManager : public AbstractMemory
     /** Counting only: lines missed at least once since the run started;
      *  a miss to a line not in here is compulsory (Phase 4 check 3). */
     std::vector<bool> seenLines;
+    /** Counting only: fully associative LRU shadow (diag_shadow_lines). */
+    std::unique_ptr<NDCShadowLRU> shadow;
     void handleDirtyCacheLine(reqBufferEntry* orbEntry);
     bool checkConflictInDramCache(PacketPtr pkt);
     bool trySatisfyFunctionalFromCRB(PacketPtr pkt);
@@ -453,6 +456,8 @@ class PolicyManager : public AbstractMemory
       statistics::Scalar totNumRespBackpressure;
       statistics::Scalar maxLocRdLatency;
       statistics::Scalar numCompulsoryMisses;
+      statistics::Scalar numCapacityMisses;
+      statistics::Scalar numConflictMisses;
       statistics::Scalar totRdHitLat;
       statistics::Scalar rdHitLatSamples;
       statistics::Formula avgRdHitLat;

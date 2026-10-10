@@ -89,12 +89,25 @@ isRes(const MemPacket *pkt)
     return pkt->pkt->getExtension<NDCCmd>()->kind == NDCCmd::Kind::RES;
 }
 
+NDCDevice::Replacement
+replacementOf(const std::string &name)
+{
+    if (name == "paper")
+        return NDCDevice::Replacement::Paper;
+    if (name == "random")
+        return NDCDevice::Replacement::Random;
+    fatal_if(name != "lru", "ndc_diag_replacement: paper, random or lru, "
+             "not %s", name);
+    return NDCDevice::Replacement::LRU;
+}
+
 } // anonymous namespace
 
 NDCDRAMInterface::NDCDRAMInterface(const NDCDRAMInterfaceParams &p)
     : DRAMInterface(p),
       map(mapParams(p)),
       vbSize(p.ndc_vb_entries),
+      replacement(replacementOf(p.ndc_diag_replacement)),
       compareDelay(p.ndc_compare_delay),
       tagBeats(p.ndc_tag_beats),
       dirtyEvictExtraDelay(p.ndc_dirty_evict_extra_delay),
@@ -119,6 +132,7 @@ NDCDRAMInterface::init()
     dev = std::make_unique<NDCDevice>(
         map, pseudoChannel, vbSize,
         [this](unsigned n) { return rng->random<unsigned>(0, n - 1); });
+    dev->setReplacement(replacement);
     inform("%s: NDC pseudo-channel %d, %s", name(), pseudoChannel,
            map.describe());
 }
@@ -254,6 +268,8 @@ NDCDRAMInterface::decide(MemPacket *mem_pkt, NDCCmd &cmd, Tick cmd_at,
           case NDCDevice::WriteResult::MissClean:
             cmd.result = NDCCmd::Result::WrMissClean;
             ++ndcStats.wrMissClean;
+            if (dev->lastCleanVictimWithDirty)
+                ++ndcStats.cleanVictimsWithDirty;
             break;
           case NDCDevice::WriteResult::MissDirty:
             cmd.result = NDCCmd::Result::WrMissDirty;
@@ -439,6 +455,7 @@ NDCDRAMInterface::resBurstAccess(MemPacket *mem_pkt, NDCCmd &cmd,
 
 NDCDRAMInterface::NDCStats::NDCStats(NDCDRAMInterface &intf)
     : statistics::Group(&intf, "ndc"),
+      intf(intf),
       ADD_STAT(rdHits, statistics::units::Count::get(),
                "RD hits in the set"),
       ADD_STAT(rdHitsRowHit, statistics::units::Count::get(),
@@ -464,9 +481,27 @@ NDCDRAMInterface::NDCStats::NDCStats(NDCDRAMInterface &intf)
       ADD_STAT(vbOccupancy, statistics::units::Count::get(),
                "victim buffer occupancy of the bank group after each WR"),
       ADD_STAT(vbOccupancyMax, statistics::units::Count::get(),
-               "largest victim buffer occupancy")
+               "largest victim buffer occupancy"),
+      ADD_STAT(cleanVictimsWithDirty, statistics::units::Count::get(),
+               "WR misses that evicted a clean line while the set held "
+               "dirty lines (diagnostic)"),
+      ADD_STAT(setOccupancy, statistics::units::Count::get(),
+               "sets holding n valid lines, n = 0..ways, at the dump "
+               "(diagnostic)")
 {
     vbOccupancy.init(0, intf.vbSize, 1);
+    setOccupancy.init(intf.map.ways() + 1);
+}
+
+void
+NDCDRAMInterface::NDCStats::preDumpStats()
+{
+    statistics::Group::preDumpStats();
+    if (!intf.dev)
+        return;
+    const std::vector<uint64_t> hist = intf.dev->setOccupancy();
+    for (size_t n = 0; n < hist.size(); ++n)
+        setOccupancy[n] = hist[n];
 }
 
 } // namespace memory

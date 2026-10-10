@@ -65,6 +65,7 @@
 #include "mem/ndc_addr_map.hh"
 #include "mem/ndc_cmd.hh"
 #include "mem/ndc_hbm_ctrl.hh"
+#include "mem/ndc_shadow_lru.hh"
 #include "mem/port.hh"
 #include "mem/qport.hh"
 #include "params/NDCManager.hh"
@@ -190,6 +191,8 @@ class NDCManager : public AbstractMemory
         std::bitset<LINE> fnMask;
         Tick arrival = 0;
         bool missed = false;
+        /** The shadow model held the line when this request started. */
+        bool shadowHit = false;
     };
 
     // --- request side -----------------------------------------------------
@@ -241,6 +244,11 @@ class NDCManager : public AbstractMemory
      *  brought into the cache): a cold (compulsory) miss. */
     bool firstMiss(Addr line);
     std::vector<bool> seenLines;
+    /** Count a miss of entry e: cold, or (with the shadow model) capacity
+     *  or conflict (Phase 4-mini item 2). */
+    void classifyMiss(const Entry *e);
+    /** Diagnostic fully associative LRU shadow (diag_shadow_lines > 0). */
+    std::unique_ptr<NDCShadowLRU> shadow;
 
     ResponsePort port;
     MgrRequestPort locPort;
@@ -289,6 +297,8 @@ class NDCManager : public AbstractMemory
         statistics::Scalar readMissWB;
         statistics::Scalar writeMisses;
         statistics::Scalar coldMisses;
+        statistics::Scalar capacityMisses;
+        statistics::Scalar conflictMisses;
         statistics::Scalar fills;
         statistics::Scalar locRDs;
         statistics::Scalar locWRs;
