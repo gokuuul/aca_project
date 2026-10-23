@@ -473,6 +473,9 @@ AlloyManager::acceptVictim(Addr line, const uint8_t *data)
     if (it == wbBuffer.end()) {
         wbOrder.push_back(line);
         it = wbBuffer.emplace(line, std::array<uint8_t, LINE>{}).first;
+    } else {
+        // an older copy of the line still waits: the newer replaces it
+        ++alloyStats.wbMerges;
     }
     std::memcpy(it->second.data(), data, LINE);
     ++alloyStats.dirtyVictims;
@@ -909,6 +912,9 @@ AlloyManager::AlloyManagerStats::AlloyManagerStats(AlloyManager &m)
       ADD_STAT(lostVictims, statistics::units::Count::get(),
                "dirty victims whose stored tag names no line (a flipped "
                "tag bit): not written back"),
+      ADD_STAT(wbMerges, statistics::units::Count::get(),
+               "dirty victims that replaced an older copy of their line "
+               "still in the WB buffer"),
       ADD_STAT(locRDs, statistics::units::Count::get(),
                "TAD RD commands sent"),
       ADD_STAT(locWRs, statistics::units::Count::get(),

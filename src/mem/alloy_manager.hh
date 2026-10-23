@@ -324,6 +324,7 @@ class AlloyManager : public AbstractMemory
         statistics::Scalar fills;
         statistics::Scalar dirtyVictims;
         statistics::Scalar lostVictims;
+        statistics::Scalar wbMerges;
         statistics::Scalar locRDs;
         statistics::Scalar locWRs;
         statistics::Scalar farReads;
