@@ -7,9 +7,9 @@
    map, tag word).
 2. Compares the C++ mapping with the independent Python model
    (ndc_tests/alloy_model.py) on N random lines: set, tag, row id, slot,
-   pseudo-channel, bank group, bank, row and pseudo-channel address must
-   all match, and gem5's decode of that address must give the same bank
-   group, bank and row.
+   pseudo-channel, bank group, bank, row and device address must all
+   match, and gem5's decode of the pseudo-channel-local part must give the
+   same bank group, bank and row.
 3. Prints the first two rows (28 consecutive lines) of the channel.
 
 Usage: ndc_tests/a1_mapping.py [--lines N] [--no-build]
@@ -53,8 +53,8 @@ def main():
         cpp = tuple(int(x) for x in f[2:10]) + (int(f[10], 16),)
         l = m.map(a)
         py = (l.set, l.tag, l.r, l.slot, l.pc, l.bg, l.bank, l.row,
-              m.pc_local_addr(l))
-        dec = m.gem5_decode(py[8])
+              m.device_addr(l))
+        dec = m.gem5_decode(py[8] % m.pc_bytes())
         checked += 1
         if cpp != py or dec != (l.bg, l.bank, l.row):
             mismatches += 1

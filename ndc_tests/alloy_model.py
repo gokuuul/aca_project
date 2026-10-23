@@ -108,6 +108,14 @@ class AlloyMap:
         return (l.row * nbanks + b) * self.row_bytes + \
             self.burst_window(l.slot)[0]
 
+    def pc_bytes(self):
+        return self.rows * self.row_bytes // self.pcs
+
+    def device_addr(self, l):
+        """Device address in the channel: pseudo-channel pc owns
+        [pc x pc_bytes, (pc + 1) x pc_bytes)."""
+        return l.pc * self.pc_bytes() + self.pc_local_addr(l)
+
     def gem5_decode(self, pc_local):
         """gem5's RoRaBaCoCh decode of a pseudo-channel local address:
         (bank group, bank in group, row)."""
