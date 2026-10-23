@@ -204,6 +204,13 @@ HBMCtrl::readQueueFullPC1(unsigned int neededEntries) const
 }
 
 bool
+HBMCtrl::isPC0(PacketPtr pkt) const
+{
+    // TODO: make the interleaving bit across pseudo channels a parameter
+    return bits(pkt->getAddr(), 6) == 0;
+}
+
+bool
 HBMCtrl::recvTimingReq(PacketPtr pkt)
 {
     // This is where we enter from the outside world
@@ -223,14 +230,7 @@ HBMCtrl::recvTimingReq(PacketPtr pkt)
     prevArrival = curTick();
 
     // What type of media does this packet access?
-    bool is_pc0;
-
-    // TODO: make the interleaving bit across pseudo channels a parameter
-    if (bits(pkt->getAddr(), 6) == 0) {
-        is_pc0 = true;
-    } else {
-        is_pc0 = false;
-    }
+    const bool is_pc0 = isPC0(pkt);
 
     // Find out how many memory packets a pkt translates to
     // If the burst size is equal or larger than the pkt size, then a pkt

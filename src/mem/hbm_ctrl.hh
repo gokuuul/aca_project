@@ -71,6 +71,13 @@ class HBMCtrl : public MemCtrl
         return (respQueue.empty() && respQueuePC1.empty());
     }
 
+    /**
+     * Whether a timing request goes to pseudo-channel 0. gem5 splits the
+     * two pseudo-channels on address bit 6; a subclass whose pseudo-
+     * channels own other address ranges overrides this (Alloy Cache).
+     */
+    virtual bool isPC0(PacketPtr pkt) const;
+
   private:
 
     /**
