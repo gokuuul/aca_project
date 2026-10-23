@@ -25,6 +25,7 @@
 # so tRTW is the extra RD->WR command gap beyond one burst.
 
 from m5.objects import (
+    AlloyDRAMInterface,
     DRAMInterface,
     NDCDRAMInterface,
 )
@@ -109,6 +110,19 @@ for _name, _value in HBM3_6400_1x32._values.items():
     setattr(NDC_HBM3_6400_1x32, _name, _value)
 # the cache bytes live in the NDC device (assumption A3.5)
 NDC_HBM3_6400_1x32.null = True
+
+
+class ALLOY_HBM3_6400_1x32(AlloyDRAMInterface):
+    """The same HBM3-6400 pseudo-channel holding Alloy Cache TADs (14 per
+    1 KiB row). Every value is copied from HBM3_6400_1x32, so the
+    baseline, NDC and Alloy use the same HBM3 settings; the Alloy-only ones
+    are the alloy_* parameters of AlloyDRAMInterface."""
+
+
+for _name, _value in HBM3_6400_1x32._values.items():
+    setattr(ALLOY_HBM3_6400_1x32, _name, _value)
+# the TAD bytes live in the interface's AlloyStore (as NDC, A3.5)
+ALLOY_HBM3_6400_1x32.null = True
 
 
 class DDR4_3200_8x8(DRAMInterface):
