@@ -87,6 +87,7 @@ Source('mem_ctrl.cc')
 Source('hetero_mem_ctrl.cc')
 Source('hbm_ctrl.cc')
 Source('policy_manager.cc')
+Source('alloy_addr_map.cc')
 Source('ndc_addr_map.cc')
 Source('ndc_device.cc')
 Source('ndc_dram_interface.cc')
@@ -122,6 +123,7 @@ GTest('backdoor_manager.test', 'backdoor_manager.test.cc',
       'backdoor_manager.cc', with_tag('gem5_trace'))
 GTest('translation_gen.test', 'translation_gen.test.cc')
 GTest('ndc_addr_map.test', 'ndc_addr_map.test.cc', 'ndc_addr_map.cc')
+GTest('alloy_addr_map.test', 'alloy_addr_map.test.cc', 'alloy_addr_map.cc')
 GTest('ndc_device.test', 'ndc_device.test.cc', 'ndc_device.cc',
       'ndc_addr_map.cc')
 
