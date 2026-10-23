@@ -3,7 +3,7 @@
     python3 ndc_tests/p4_checks.py <batch dir>
 
 Runs are directories <batch>/<prefix>_<workload>_<memory>, memory one of
-none, dram_cache, ndc8, ndc16. stats.txt holds two dumps: the measured
+none, dram_cache, alloy, ndc8, ndc16. stats.txt holds two dumps: the measured
 window, then the same window extended to the drained end (configs/ndc/
 ndc_phases.py). Checks 2-4 use the window, check 1 the drained dump
 (nothing in flight at either end, so the identities are exact).
@@ -14,7 +14,11 @@ ndc_phases.py). Checks 2-4 use the window, check 1 the drained dump
    writes = dirty misses;
    NDC: RD = read requests + partial writes = RDs sent; WR = write
    requests + fills = WRs sent; RES = dirty evictions = far write-backs;
-   HBM data-bus bytes = 64 x (read hits + VB hits + WRs + RES).
+   HBM data-bus bytes = 64 x (read hits + VB hits + WRs + RES);
+   Alloy: TAD RD = all requests = RDs sent; TAD WR = write requests +
+   fills = WRs sent; dirty victims found = victims written back + lost;
+   far write-backs = dirty victims - WB merges; HBM data-bus bytes =
+   96 x (RD + WR) (3 x 32 B bursts per TAD).
 2. NDC paper trends (Fig. 13): hit ratio NDC16 >= NDC8 > baseline; HBM
    row-buffer hit ratio clearly higher (>= 1.1x) for NDC16 than the
    baseline; average hit latency lower for NDC16 than the baseline; IPC
@@ -29,7 +33,7 @@ import os
 import re
 import sys
 
-MEMS = ("none", "dram_cache", "ndc8", "ndc16")
+MEMS = ("none", "dram_cache", "alloy", "ndc8", "ndc16")
 
 
 def dumps(path):
@@ -60,6 +64,8 @@ MGR = r"board\.memory\.managers\d\."
 NDCM = MGR + r"ndc\."
 INTF = r"board\.memory\.loc_mem_ctrls\d\.dram(_2)?\."
 NDCI = INTF + r"ndc\."
+ALM = MGR + r"alloy\."
+ALI = INTF + r"alloy\."
 
 
 def ipc(run):
@@ -86,6 +92,12 @@ def metrics(mem, s):
         m["hitlat"] = tot(s, NDCM + "totReadHitLat") / h / 1e3 if h else None
         misses = mi + tot(s, NDCM + "writeMisses")
         m["cold"] = tot(s, NDCM + "coldMisses") / misses if misses else None
+    elif mem == "alloy":
+        h, mi = tot(s, ALM + "readHits"), tot(s, ALM + "readMisses")
+        m["hit"] = h / (h + mi) if h + mi else None
+        m["hitlat"] = tot(s, ALM + "totReadHitLat") / h / 1e3 if h else None
+        misses = mi + tot(s, ALM + "writeMisses")
+        m["cold"] = tot(s, ALM + "coldMisses") / misses if misses else None
     else:
         h = tot(s, MGR + "numRdHit")
         mi = tot(s, MGR + "numRdMissClean") + tot(s, MGR + "numRdMissDirty")
@@ -116,6 +128,25 @@ def identities(mem, s):
              tot(s, MGR + "sentLocWrPort"), rmc + rmd + writes),
             ("far writes = dirty misses", tot(s, MGR + "sentFarWrPort"),
              rmd + wmd)]
+    if mem == "alloy":
+        rd = tot(s, ALI + "rdHits") + tot(s, ALI + "rdMisses")
+        wr = tot(s, ALI + "wrs")
+        bus = tot(s, INTF + "dramBytesRead") + \
+            tot(s, INTF + "dramBytesWritten")
+        dv = tot(s, ALM + "dirtyVictims")
+        return [
+            ("TAD RD = all requests", rd,
+             tot(s, ALM + "readReqs") + tot(s, ALM + "writeReqs")),
+            ("TAD RD = RDs sent", rd, tot(s, ALM + "locRDs")),
+            ("TAD WR = write requests + fills", wr,
+             tot(s, ALM + "writeReqs") + tot(s, ALM + "fills")),
+            ("TAD WR = WRs sent", wr, tot(s, ALM + "locWRs")),
+            ("dirty victims found = written back + lost",
+             tot(s, ALI + "rdMissDirtyVictim"),
+             dv + tot(s, ALM + "lostVictims")),
+            ("far write-backs = dirty victims - WB merges",
+             tot(s, ALM + "farWrites"), dv - tot(s, ALM + "wbMerges")),
+            ("HBM bus bytes = 96 x (RD + WR)", bus, 96 * (rd + wr))]
     rd = tot(s, NDCI + "rdHits") + tot(s, NDCI + "rdVBHits") + \
         tot(s, NDCI + "rdMisses")
     wr = sum(tot(s, NDCI + k) for k in
@@ -140,7 +171,8 @@ def main():
     d = sys.argv[1]
     runs = collections.defaultdict(dict)
     for name in sorted(os.listdir(d)):
-        m = re.fullmatch(r".+?_(.+)_(none|dram_cache|ndc8|ndc16)", name)
+        m = re.fullmatch(r".+?_(.+)_(none|dram_cache|alloy|ndc8|ndc16)",
+                         name)
         if m and os.path.isfile(os.path.join(d, name, "stats.txt")):
             runs[m.group(1)][m.group(2)] = os.path.join(d, name)
     failed = 0

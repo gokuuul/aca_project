@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ndc_runner import job_limit, measured_peak_rss_gib  # noqa: E402
 
 d = sys.argv[1]
-MEMS = ["none", "dram_cache", "ndc8", "ndc16"]
+MEMS = ["none", "dram_cache", "alloy", "ndc8", "ndc16"]
 
 
 def first_dump(path):
@@ -57,7 +57,7 @@ def time_info(path):
 
 rows = collections.defaultdict(dict)
 for name in sorted(os.listdir(d)):
-    m = re.fullmatch(r"[a-z]+_(.+)_(none|dram_cache|ndc8|ndc16)", name)
+    m = re.fullmatch(r"[a-z]+_(.+)_(none|dram_cache|alloy|ndc8|ndc16)", name)
     if not m or not os.path.isdir(os.path.join(d, name)):
         continue
     wl, mem = m.groups()
@@ -94,6 +94,16 @@ for name in sorted(os.listdir(d)):
             r["rowmiss"] = tot(s, q + "rdHitsRowMiss")
             lat = tot(s, p + "totReadHitLat")
             r["hitlat"] = lat / r["hit"] / 1000 if r["hit"] else None
+        elif mem == "alloy":
+            p = r"board\.memory\.managers\d\.alloy\."
+            r["hit"] = tot(s, p + "readHits")
+            r["miss"] = tot(s, p + "readMisses")
+            q = r"board\.memory\.loc_mem_ctrls\d\.dram(_2)?\.alloy\."
+            r["rowhit"] = tot(s, q + "rdHitsRowHit")
+            r["rowmiss"] = tot(s, q + "rdHitsRowMiss")
+            lat = tot(s, p + "totReadHitLat")
+            r["hitlat"] = lat / r["hit"] / 1000 if r["hit"] else None
+            r["cold"] = tot(s, p + "coldMisses")
         elif mem == "dram_cache":
             p = r"board\.memory\.managers\d\."
             n = tot(s, p + "rdHitLatSamples")
