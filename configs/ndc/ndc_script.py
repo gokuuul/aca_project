@@ -1,5 +1,6 @@
 # Runs an NDCScriptTester script (Phase 3 tests) against the Table III
-# memory: NDC16 / NDC8 (Phase 3) or the direct-mapped baseline (Phase 2).
+# memory: NDC16 / NDC8 (Phase 3), the direct-mapped baseline (Phase 2) or
+# the Alloy Cache.
 #
 #   gem5.opt [--debug-flags=NDC] configs/ndc/ndc_script.py --script s.txt
 #
@@ -14,16 +15,19 @@ import m5
 from m5.objects import *
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from ndc_memory import DRAMCacheMemory, NDCMemory
+from ndc_memory import AlloyMemory, DRAMCacheMemory, NDCMemory
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--script", required=True)
-parser.add_argument("--memory", choices=["ndc16", "ndc8", "baseline"],
+parser.add_argument("--memory", choices=["ndc16", "ndc8", "baseline", "alloy"],
                     default="ndc16")
 parser.add_argument("--vb-entries", type=int, default=16)
 parser.add_argument("--ndc-eager-writes", action="store_true",
                     help="NDC: write every queued WR when idle (A3.12)")
 parser.add_argument("--max-outstanding", type=int, default=1)
+parser.add_argument("--alloy-flip", action="append", default=[],
+                    help="Alloy: 'channel pc tick bank row bit', a bit to "
+                         "flip (repeatable)")
 parser.add_argument("--seed", type=int, default=1)
 parser.add_argument("--dirty-evict-extra-delay", default="0ns")
 parser.add_argument("--mem-ctrl-static-latency", default="10ns")
@@ -42,6 +46,17 @@ system.mem_ranges = [AddrRange(0, size="2GiB")]
 if args.memory == "baseline":
     system.memory = DRAMCacheMemory(
         mem_ctrl_static_latency=args.mem_ctrl_static_latency)
+elif args.memory == "alloy":
+    system.memory = AlloyMemory(
+        eager_writes=args.ndc_eager_writes,
+        mem_ctrl_static_latency=args.mem_ctrl_static_latency)
+    flips = {}
+    for f in args.alloy_flip:
+        ch, pc, rest = f.split(maxsplit=2)
+        flips.setdefault((int(ch), int(pc)), []).append(rest)
+    for (ch, pc), fl in flips.items():
+        ctrl = system.memory.loc_mem_ctrls[ch]
+        (ctrl.dram_2 if pc else ctrl.dram).alloy_flips = fl
 else:
     system.memory = NDCMemory(
         ways=16 if args.memory == "ndc16" else 8,
