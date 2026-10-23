@@ -87,6 +87,12 @@ class AlloyStore
     void writeTad(const AlloyLocation &loc, bool valid, bool dirty,
                   const uint8_t *line);
 
+    /** Functional write of @p size bytes at @p offset into the line of
+     *  @p loc's set, if its TAD holds that line (valid, tag = loc.tag);
+     *  returns whether it did. */
+    bool functionalWrite(const AlloyLocation &loc, unsigned offset,
+                         unsigned size, const uint8_t *in);
+
     /** Rewrite only the tag word of @p loc's set, keeping its line
      *  (memWriteback marks lines clean, memInvalidate clears V). */
     void writeTagWord(const AlloyLocation &loc, uint64_t tag, bool valid,

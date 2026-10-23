@@ -37,6 +37,8 @@ class AlloyHBMCtrl(HBMCtrl):
     cxx_header = "mem/alloy_hbm_ctrl.hh"
     cxx_class = "gem5::memory::AlloyHBMCtrl"
 
+    alloy_manager = Param.AlloyManager("the Alloy manager this channel serves")
+
     # A TAD write is answered only after it issues and its set stays busy
     # until then. gem5's write-drain policy is kept, but a WR that
     # something waits for (the manager marks it urgent) is written as soon

@@ -170,6 +170,23 @@ TEST(AlloyStore, FlipsChangeTheNextRead)
     EXPECT_TRUE(s.readTad(l).valid);
 }
 
+TEST(AlloyStore, FunctionalWriteOnlyIntoTheSameLine)
+{
+    AlloyAddrMap m{AlloyAddrMap::Params()};
+    AlloyStore s(m, 1);
+    AlloyLocation l = at(m, 37, 5, 2);
+    auto d = lineOf(0);
+    s.writeTad(l, true, false, d.data());
+    const uint8_t v[2] = {7, 9};
+    EXPECT_TRUE(s.functionalWrite(l, 10, 2, v));
+    EXPECT_EQ(s.readTad(l).line[10], 7);
+    EXPECT_EQ(s.readTad(l).line[11], 9);
+    AlloyLocation other = l;
+    other.tag = 1;                          // same set, another line
+    EXPECT_FALSE(s.functionalWrite(other, 0, 2, v));
+    EXPECT_EQ(s.readTad(l).line[0], 0);
+}
+
 TEST(AlloyStore, ForEachValid)
 {
     AlloyAddrMap m{AlloyAddrMap::Params()};

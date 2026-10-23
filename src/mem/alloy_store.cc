@@ -95,6 +95,20 @@ AlloyStore::writeTad(const AlloyLocation &loc, bool valid, bool dirty,
     std::memcpy(p + map.tagWordBytes(), line, map.lineBytes());
 }
 
+bool
+AlloyStore::functionalWrite(const AlloyLocation &loc, unsigned offset,
+                            unsigned size, const uint8_t *in)
+{
+    panic_if(offset + size > map.lineBytes(),
+             "AlloyStore %d: functional write leaves the line", pc);
+    const Tad t = readTad(loc);
+    if (!t.valid || t.tag != loc.tag)
+        return false;
+    std::memcpy(&store[tadOffset(loc)] + map.tagWordBytes() + offset, in,
+                size);
+    return true;
+}
+
 void
 AlloyStore::writeTagWord(const AlloyLocation &loc, uint64_t tag,
                          bool valid, bool dirty)

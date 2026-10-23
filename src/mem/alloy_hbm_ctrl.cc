@@ -31,6 +31,7 @@
 #include "base/intmath.hh"
 #include "base/trace.hh"
 #include "debug/Alloy.hh"
+#include "mem/alloy_manager.hh"
 
 namespace gem5
 {
@@ -47,6 +48,9 @@ AlloyHBMCtrl::AlloyHBMCtrl(const AlloyHBMCtrlParams &p)
 {
     fatal_if(!alloyPC0 || !alloyPC1,
              "Alloy controller %s needs two AlloyDRAMInterfaces", name());
+    fatal_if(!p.alloy_manager, "Alloy controller %s needs its manager",
+             name());
+    p.alloy_manager->setController(this);
     if (eagerWrites)
         writeLowThreshold = 0;          // A3.12: write whenever idle
 }
