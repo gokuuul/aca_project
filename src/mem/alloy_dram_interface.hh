@@ -69,6 +69,7 @@ class AlloyDRAMInterface : public DRAMInterface
     AlloyDRAMInterface(const AlloyDRAMInterfaceParams &p);
 
     void init() override;
+    void startup() override;
 
     AlloyStore &store() { return *st; }
     const AlloyAddrMap &addrMap() const { return map; }
@@ -84,11 +85,29 @@ class AlloyDRAMInterface : public DRAMInterface
                               gem5_bank / map.bankGroups(), row);
     }
 
+    /** Flip bit @p bit of a DRAM row (gem5 bank number and row, as for
+     *  rowStorage): a read-disturbance flip or an injected fault. The next
+     *  command that reads the row sees it. */
+    void flipBit(unsigned gem5_bank, uint64_t row, unsigned bit);
+
     std::pair<Tick, Tick>
     doBurstAccess(MemPacket *mem_pkt, Tick next_burst_at,
                   const std::vector<MemPacketQueue> &queue) override;
 
   private:
+    /** A bit flip scheduled by the alloy_flips parameter. */
+    struct ScheduledFlip
+    {
+        Tick when;
+        unsigned bank;
+        uint64_t row;
+        unsigned bit;
+    };
+    std::vector<ScheduledFlip> scheduledFlips;  ///< in time order
+    size_t nextFlip = 0;
+    void processFlips();
+    EventFunctionWrapper flipEvent;
+
     /** Read or write the stored TAD; once per TAD access, at its first
      *  burst. */
     void decide(MemPacket *mem_pkt, AlloyCmd &cmd, Tick cmd_at,
@@ -113,6 +132,8 @@ class AlloyDRAMInterface : public DRAMInterface
         statistics::Scalar wrsRowHit;
         statistics::Scalar wrsDirty;
         statistics::Scalar tadBursts;
+        statistics::Scalar flips;
+        statistics::Vector flipsByField;
     } alloyStats;
 };
 

@@ -47,3 +47,9 @@ class AlloyDRAMInterface(DRAMInterface):
         "stored tag width in the 8 B tag word; 0 = the live width "
         "(Alloy Sec. 4.1 stores 42 bits)",
     )
+    alloy_flips = VectorParam.String(
+        [],
+        "test / fault injection: 'tick bank row bit' entries; at tick, flip "
+        "bit of the row (gem5 bank number = bank * bank_groups + bank "
+        "group, row) of this pseudo-channel",
+    )

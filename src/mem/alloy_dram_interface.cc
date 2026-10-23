@@ -28,7 +28,9 @@
 
 #include "mem/alloy_dram_interface.hh"
 
+#include <algorithm>
 #include <cstring>
+#include <sstream>
 
 #include "base/trace.hh"
 #include "debug/Alloy.hh"
@@ -69,8 +71,22 @@ mapParams(const AlloyDRAMInterfaceParams &p)
 AlloyDRAMInterface::AlloyDRAMInterface(const AlloyDRAMInterfaceParams &p)
     : DRAMInterface(p),
       map(mapParams(p)),
+      flipEvent([this] { processFlips(); }, name() + ".flipEvent"),
       alloyStats(*this)
 {
+    // test / fault injection: "tick bank row bit" per flip
+    for (const std::string &f : p.alloy_flips) {
+        std::istringstream in(f);
+        ScheduledFlip sf;
+        fatal_if(!(in >> sf.when >> sf.bank >> sf.row >> sf.bit),
+                 "Alloy interface %s: alloy_flips entry '%s' is not "
+                 "'tick bank row bit'", name(), f);
+        scheduledFlips.push_back(sf);
+    }
+    std::stable_sort(scheduledFlips.begin(), scheduledFlips.end(),
+                     [](const ScheduledFlip &a, const ScheduledFlip &b) {
+                         return a.when < b.when;
+                     });
     fatal_if(p.bank_groups_per_rank == 0,
              "Alloy interface %s needs bank groups", name());
     fatal_if(p.ranks_per_channel != 1,
@@ -93,6 +109,45 @@ AlloyDRAMInterface::init()
     st = std::make_unique<AlloyStore>(map, pseudoChannel);
     inform("%s: Alloy pseudo-channel %d, %s", name(), pseudoChannel,
            map.describe());
+}
+
+void
+AlloyDRAMInterface::startup()
+{
+    DRAMInterface::startup();
+    // skip flips already in the past (a restored checkpoint)
+    while (nextFlip < scheduledFlips.size() &&
+           scheduledFlips[nextFlip].when < curTick())
+        ++nextFlip;
+    if (nextFlip < scheduledFlips.size())
+        schedule(flipEvent, scheduledFlips[nextFlip].when);
+}
+
+void
+AlloyDRAMInterface::processFlips()
+{
+    while (nextFlip < scheduledFlips.size() &&
+           scheduledFlips[nextFlip].when <= curTick()) {
+        const ScheduledFlip &f = scheduledFlips[nextFlip++];
+        flipBit(f.bank, f.row, f.bit);
+    }
+    if (nextFlip < scheduledFlips.size())
+        schedule(flipEvent, scheduledFlips[nextFlip].when);
+}
+
+void
+AlloyDRAMInterface::flipBit(unsigned gem5_bank, uint64_t row, unsigned bit)
+{
+    AlloyStore::RowStorage r = rowStorage(gem5_bank, row);
+    panic_if(bit >= r.size * 8, "Alloy %s: no bit %d in a row", name(),
+             bit);
+    r.bytes[bit / 8] ^= uint8_t(1) << (bit % 8);
+    int slot;
+    const AlloyField f = map.fieldOf(bit, slot);
+    ++alloyStats.flips;
+    ++alloyStats.flipsByField[unsigned(f)];
+    DPRINTF(Alloy, "flip at %llu bank %d row %d bit %d field %s slot %d\n",
+            curTick(), gem5_bank, row, bit, alloyFieldName(f), slot);
 }
 
 std::pair<Tick, Tick>
@@ -211,8 +266,15 @@ AlloyDRAMInterface::AlloyStats::AlloyStats(AlloyDRAMInterface &intf)
       ADD_STAT(wrsDirty, statistics::units::Count::get(),
                "TAD WRs of CPU writes (D = 1)"),
       ADD_STAT(tadBursts, statistics::units::Count::get(),
-               "32 B bursts of TAD accesses (3 per access)")
+               "32 B bursts of TAD accesses (3 per access)"),
+      ADD_STAT(flips, statistics::units::Count::get(),
+               "bits flipped in this pseudo-channel's rows"),
+      ADD_STAT(flipsByField, statistics::units::Count::get(),
+               "bits flipped, by what the bit held")
 {
+    flipsByField.init(unsigned(AlloyField::RowUnused) + 1);
+    for (unsigned f = 0; f <= unsigned(AlloyField::RowUnused); ++f)
+        flipsByField.subname(f, alloyFieldName(AlloyField(f)));
 }
 
 } // namespace memory
