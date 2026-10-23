@@ -24,6 +24,8 @@ from typing import List, Sequence, Tuple
 
 from m5.objects import (
     AddrRange,
+    AlloyHBMCtrl,
+    AlloyManager,
     Bridge,
     HBMCtrl,
     MemCtrl,
@@ -42,6 +44,7 @@ from gem5.utils.override import overrides
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from ndc_dram import (
+    ALLOY_HBM3_6400_1x32,
     DDR4_3200_8x8,
     HBM3_6400_1x32,
     NDC_HBM3_6400_1x32,
@@ -278,6 +281,74 @@ class NDCMemory(DRAMCacheMemory):
                 static_backend_latency=mem_ctrl_static_latency,
                 dram=ndc_pc(ch, 0),
                 dram_2=ndc_pc(ch, 1))
+            for ch in range(channels)
+        ]
+        for mgr, ctrl in zip(self.managers, self.loc_mem_ctrls):
+            mgr.loc_req_port = ctrl.port
+
+        self.far_xbar = NoncoherentXBar(width=64, frontend_latency=0,
+                                        forward_latency=0,
+                                        response_latency=0)
+        for mgr in self.managers:
+            mgr.far_req_port = self.far_xbar.cpu_side_ports
+
+
+class AlloyMemory(DRAMCacheMemory):
+    """The same Table III memory with a direct-mapped Alloy Cache
+    (Qureshi and Loh, MICRO 2012; no predictor): one AlloyManager +
+    AlloyHBMCtrl per HBM3 channel, chosen by PA[13:12]. 14 TADs (tag word
+    + line) per 1 KiB row; each pseudo-channel owns its own half of the
+    channel's device space. The HBM3 settings, link and DDR4 are those of
+    DRAMCacheMemory."""
+
+    def __init__(self, size="2GiB", cache_size="1GiB", channels=4,
+                 channel_bits=(12, 13), tag_bits=0, link_delay="30ns",
+                 mem_ctrl_static_latency=DEFAULT_MEM_CTRL_STATIC_LATENCY,
+                 eager_writes=False, diag_shadow=False, atomic_latency=""):
+        AbstractMemorySystem.__init__(self)
+        self._ctrl_latency = mem_ctrl_static_latency
+        self._size = _size(size)
+        self._cache_size = _size(cache_size)
+        self._channels = channels
+        self._channel_bits = list(channel_bits)
+        assert len(self._channel_bits) == (channels - 1).bit_length(), \
+            "need log2(channels) interleave bits"
+        self._link_delay = link_delay
+        chan_cache = self._cache_size // channels
+        pc_cache = chan_cache // 2
+        local_bytes = self._size // channels
+
+        def alloy_pc(pc):
+            # pseudo-channel pc owns [pc x P, (pc + 1) x P) of the channel
+            # (AlloyAddrMap), so a 96 B TAD window is never split
+            return ALLOY_HBM3_6400_1x32(
+                range=AddrRange(pc * pc_cache, size=pc_cache),
+                in_addr_map=False,
+                device_size=f"{pc_cache}B",
+                alloy_local_bytes=f"{local_bytes}B",
+                alloy_tag_bits=tag_bits)
+
+        self.managers = [
+            AlloyManager(
+                # ISPASS'23 values, as for the baseline and NDC
+                orb_max_size=128,
+                crb_max_size=32,
+                wb_buffer_size=64,
+                static_frontend_latency="10ns",
+                static_backend_latency="10ns",
+                **_diag_shadow(diag_shadow, chan_cache),
+                **_atomic_latency(atomic_latency))
+            for _ in range(channels)
+        ]
+        # each controller names its manager (as NDC)
+        self.loc_mem_ctrls = [
+            AlloyHBMCtrl(
+                alloy_manager=self.managers[ch],
+                alloy_eager_writes=eager_writes,
+                static_frontend_latency=mem_ctrl_static_latency,
+                static_backend_latency=mem_ctrl_static_latency,
+                dram=alloy_pc(0),
+                dram_2=alloy_pc(1))
             for ch in range(channels)
         ]
         for mgr, ctrl in zip(self.managers, self.loc_mem_ctrls):
