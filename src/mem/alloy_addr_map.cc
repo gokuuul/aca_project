@@ -177,6 +177,34 @@ AlloyAddrMap::pcLocalAddr(const AlloyLocation &loc) const
     return pcRowAddr(loc) + windowOffset(loc.slot);
 }
 
+Addr
+AlloyAddrMap::deviceAddr(const AlloyLocation &loc) const
+{
+    return Addr(loc.pc) * pcBytes() + pcLocalAddr(loc);
+}
+
+AlloyLocation
+AlloyAddrMap::decodeDevice(Addr dev_addr) const
+{
+    AlloyLocation loc;
+    loc.pc = dev_addr / pcBytes();
+    const Addr off = dev_addr % pcBytes();
+    const uint64_t banks = uint64_t(p.bankGroups) * p.banksPerGroup;
+    const uint64_t rr = off / p.rowBytes;
+    const unsigned b = rr % banks;
+    loc.bg = b % p.bankGroups;
+    loc.bank = b / p.bankGroups;
+    loc.row = rr / banks;
+    loc.rowId = rowId(loc.pc, loc.bg, loc.bank, loc.row);
+    loc.slot = nTads;
+    for (unsigned s = 0; s < nTads; ++s) {
+        if (windowOffset(s) == off % p.rowBytes)
+            loc.slot = s;
+    }
+    loc.set = loc.rowId * nTads + loc.slot;
+    return loc;
+}
+
 AlloyField
 AlloyAddrMap::fieldOf(unsigned bit, int &slot) const
 {

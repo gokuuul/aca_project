@@ -100,7 +100,28 @@ TEST(AlloyAddrMap, HandComputedLine)
     EXPECT_EQ(m.windowOffset(l.slot), 352u);
     // (row 1 x 16 banks + bank 0 x 4 + bg 2) x 1 KiB + 352
     EXPECT_EQ(m.pcLocalAddr(l), Addr(18 * 1024 + 352));
+    // pseudo-channel 1 owns [128 MiB, 256 MiB) of the channel
+    EXPECT_EQ(m.pcBytes(), uint64_t(128) << 20);
+    EXPECT_EQ(m.deviceAddr(l), (Addr(128) << 20) + 18 * 1024 + 352);
     EXPECT_EQ(m.lineAddr(l.set, l.tag), a);
+}
+
+TEST(AlloyAddrMap, DeviceAddrRoundTrip)
+{
+    AlloyAddrMap m(table3());
+    std::mt19937_64 rng(3);
+    for (int i = 0; i < 200000; ++i) {
+        AlloyLocation l = m.setLocation(rng() % m.sets());
+        Addr dev = m.deviceAddr(l);
+        ASSERT_LT(dev, 2 * m.pcBytes());
+        AlloyLocation d = m.decodeDevice(dev);
+        ASSERT_EQ(d.set, l.set);
+        ASSERT_EQ(d.pc, l.pc);
+        ASSERT_EQ(d.slot, l.slot);
+    }
+    // an address inside a window, not at its start, is no TAD
+    EXPECT_EQ(m.decodeDevice(m.deviceAddr(m.setLocation(0)) + 32).slot,
+              m.tadsPerRow());
 }
 
 TEST(AlloyAddrMap, ConsecutiveLinesFillARow)
@@ -221,7 +242,7 @@ TEST(AlloyAddrMap, TagWord)
 TEST(AlloyAddrMap, DumpForPythonModel)
 {
     // Not a check: prints "local set tag rowid slot pc bg bank row
-    // pclocal" lines for ndc_tests/a1_mapping.py when ALLOY_MAP_DUMP=<n>
+    // devaddr" lines for ndc_tests/a1_mapping.py when ALLOY_MAP_DUMP=<n>
     // is set.
     const char *n_str = std::getenv("ALLOY_MAP_DUMP");
     if (!n_str)
@@ -235,6 +256,6 @@ TEST(AlloyAddrMap, DumpForPythonModel)
                     (unsigned long long)a, (unsigned long long)l.set,
                     (unsigned long long)l.tag, (unsigned long long)l.rowId,
                     l.slot, l.pc, l.bg, l.bank, (unsigned long long)l.row,
-                    (unsigned long long)m.pcLocalAddr(l));
+                    (unsigned long long)m.deviceAddr(l));
     }
 }

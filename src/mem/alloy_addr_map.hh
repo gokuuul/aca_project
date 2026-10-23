@@ -54,8 +54,11 @@
  * starts at 0, 8, 16 or 24 bytes into its first burst.
  *
  * Device address. Each pseudo-channel has its own, non-interleaved
- * address range; a TAD access is sent to the pseudo-channel chosen by the
- * mapping, at the address of its burst window:
+ * address range in the channel: pseudo-channel pc owns [pc x P, (pc + 1)
+ * x P), P = cache bytes per pseudo-channel (not gem5's HBMCtrl split on
+ * address bit 6, which would cut a 96 B TAD window in two). A TAD access
+ * goes to the address of its burst window:
+ *   device address   = pc x P + pc-local address
  *   pc-local address = (row * banks + bank * bank_groups + bg) * row_bytes
  *                      + window start
  * so gem5's standard RoRaBaCoCh decode finds the right bank group, bank
@@ -163,6 +166,17 @@ class AlloyAddrMap
     /** Byte address of the start of a row in its pseudo-channel. */
     Addr pcRowAddr(const AlloyLocation &loc) const;
 
+    /** Cache bytes per pseudo-channel. */
+    uint64_t pcBytes() const { return p.chanBytes / p.pseudoChannels; }
+    /** Device address (in the channel) of the TAD's burst window: pseudo-
+     *  channel pc owns [pc x pcBytes, (pc + 1) x pcBytes), so gem5's
+     *  getCtrlAddr() gives the pseudo-channel-local address. */
+    Addr deviceAddr(const AlloyLocation &loc) const;
+    /** Set and DRAM coordinates of a device address (the inverse of
+     *  deviceAddr, tag left 0); slot is tadsPerRow() if the address is no
+     *  TAD's window start. */
+    AlloyLocation decodeDevice(Addr dev_addr) const;
+
     /** Slot and field of bit @p bit of a row; slot is -1 for RowUnused. */
     AlloyField fieldOf(unsigned bit, int &slot) const;
 
@@ -182,6 +196,9 @@ class AlloyAddrMap
     uint64_t rowsPerBank() const { return nRows; }
     uint64_t sets() const { return nSets; }
     uint64_t localBytes() const { return p.localBytes; }
+    unsigned bankGroups() const { return p.bankGroups; }
+    unsigned banksPerGroup() const { return p.banksPerGroup; }
+    unsigned pseudoChannels() const { return p.pseudoChannels; }
 
     /** One line describing the layout, for logs and tests. */
     std::string describe() const;
