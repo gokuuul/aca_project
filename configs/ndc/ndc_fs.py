@@ -1,6 +1,6 @@
 # Full-system run on the Table III system (Phase 2, T2.4; Phase 4 later).
 #
-#   gem5.opt configs/ndc/ndc_fs.py --memory dram_cache|ndc16|ndc8|none \
+#   gem5.opt configs/ndc/ndc_fs.py --memory dram_cache|ndc16|ndc8|alloy|none \
 #       --workload npb:bt.S | gapbs:bc [--gapbs-scale 12]
 #
 # Boot Ubuntu 24.04 with 8 KVM cores (no perf counters: usePerf=False),

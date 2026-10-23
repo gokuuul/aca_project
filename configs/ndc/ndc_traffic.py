@@ -34,12 +34,15 @@ from m5.objects import *
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from ndc_dram import HBM3_6400_1x32
-from ndc_memory import DRAMCacheMemory, NoCacheMemory
+from ndc_memory import AlloyMemory, DRAMCacheMemory, NoCacheMemory
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--target", required=True,
                     choices=["hbm_pc", "hbm_ch", "dc_ch", "dc_all", "ddr4",
                              "ddr4_banks"])
+parser.add_argument("--dram-cache", choices=["baseline", "alloy"],
+                    default="baseline",
+                    help="the DRAM cache of the dc_ch / dc_all targets")
 parser.add_argument("--rd-pct", type=int, default=100)
 parser.add_argument("--region-mib", type=int, default=64,
                     help="size of the address region the pattern spans "
@@ -81,6 +84,8 @@ if args.target in ("hbm_pc", "hbm_ch"):
 else:
     if args.target in ("ddr4", "ddr4_banks"):
         system.memory = NoCacheMemory()
+    elif args.dram_cache == "alloy":
+        system.memory = AlloyMemory()
     else:
         system.memory = DRAMCacheMemory()
     system.memory.set_memory_range([AddrRange(MEM)])

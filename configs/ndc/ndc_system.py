@@ -4,8 +4,9 @@
 #     -> private L1I 32 KiB + L1D 32 KiB (8-way, 64 B, 4 cycles)
 #     -> private L2 256 KiB (8-way, 64 B, 12 cycles)
 #     -> system crossbar (point of coherence, snoop filter); no SRAM L3
-#     -> memory: DRAMCacheMemory (1 GiB DRAM cache = the L3, then DDR4)
-#                or NoCacheMemory (reference: DDR4 only)
+#     -> memory: DRAMCacheMemory (1 GiB DRAM cache = the L3, then DDR4),
+#                NDCMemory, AlloyMemory, or NoCacheMemory (reference:
+#                DDR4 only)
 #
 # No prefetchers (none in Table III; the stdlib caches would add a stride
 # prefetcher, so the caches here are built explicitly).
@@ -23,7 +24,12 @@ from gem5.isas import ISA
 from gem5.utils.override import overrides
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from ndc_memory import DRAMCacheMemory, NDCMemory, NoCacheMemory
+from ndc_memory import (
+    AlloyMemory,
+    DRAMCacheMemory,
+    NDCMemory,
+    NoCacheMemory,
+)
 
 CPU_CLOCK = "3.2GHz"                     # NDC Table III
 
@@ -103,7 +109,7 @@ class NDCCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
             self._setup_io_cache(board)
 
 
-MEMORY_KINDS = ["dram_cache", "ndc16", "ndc8", "none"]
+MEMORY_KINDS = ["dram_cache", "ndc16", "ndc8", "alloy", "none"]
 
 
 # Atomic-access latency of the 'none' system at the 3.2 GHz board clock:
@@ -118,7 +124,9 @@ def make_memory(kind, vb_entries=16, eager_writes=False,
                 diag_shadow=False, replacement="paper", atomic_latency="",
                 cache_size="1GiB"):
     """'dram_cache' (Table III, baseline policy), 'ndc16' / 'ndc8'
-    (Native DRAM Cache, Phase 3) or 'none' (reference). diag_shadow and
+    (Native DRAM Cache, Phase 3), 'alloy' (direct-mapped Alloy Cache, no
+    predictor; vb_entries and replacement do not apply) or 'none'
+    (reference). diag_shadow and
     replacement are diagnostic-only (Phase 4-mini item 2); atomic_latency
     (e.g. "75048ps") fixes the DRAM-cache managers' atomic-access latency
     (the 'none' system's own atomic latency: see ATOMIC_LATENCY_NONE).
@@ -133,6 +141,10 @@ def make_memory(kind, vb_entries=16, eager_writes=False,
                          vb_entries=vb_entries, eager_writes=eager_writes,
                          diag_shadow=diag_shadow, replacement=replacement,
                          atomic_latency=atomic_latency)
+    if kind == "alloy":
+        return AlloyMemory(cache_size=cache_size, eager_writes=eager_writes,
+                           diag_shadow=diag_shadow,
+                           atomic_latency=atomic_latency)
     if kind == "none":
         return NoCacheMemory()
     raise ValueError(kind)

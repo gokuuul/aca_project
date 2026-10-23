@@ -1,6 +1,6 @@
 # Run a static X86 binary in SE mode on the Table III system (Phase 2).
 #
-#   gem5.opt configs/ndc/ndc_se.py --memory dram_cache|ndc16|ndc8|none
+#   gem5.opt configs/ndc/ndc_se.py --memory dram_cache|ndc16|ndc8|alloy|none
 #       [--cores N] [--cpu o3|timing] <binary> [args...]
 #
 # Used by T2.2 (pointer-chase latency) with one O3 core. The core clock,
