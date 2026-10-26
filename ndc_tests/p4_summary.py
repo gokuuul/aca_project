@@ -85,6 +85,12 @@ for name in sorted(os.listdir(d)):
     if os.path.exists(st):
         s = first_dump(st)
         r["sim_ms"] = r.get("meas_ticks", 0) / 1e9
+        # activations and average row-open time of the DRAM cache
+        # (aggressor-on time; every design is counted the same way)
+        i = r"board\.memory\.loc_mem_ctrls\d\.dram(_2)?\."
+        r["acts"] = tot(s, i + "acts")
+        if r["acts"]:
+            r["opents"] = tot(s, i + "rowOpenTicks") / r["acts"] / 1000
         if mem.startswith("ndc"):
             p = r"board\.memory\.managers\d\.ndc\."
             r["hit"] = tot(s, p + "readHits") + tot(s, p + "readVBHits")
@@ -116,6 +122,7 @@ for name in sorted(os.listdir(d)):
 
 print(f"{'workload':14}{'memory':12}{'IPC':>8}{'norm':>7}{'rd hits':>10}"
       f"{'misses':>9}{'hit%':>7}{'rowhit%':>8}{'hitlat ns':>10}"
+      f"{'ACTs':>10}{'open ns':>9}"
       f"{'sim ms':>8}{'wall s':>8}{'RSS GiB':>8}  note")
 total_wall = 0.0
 for wl in sorted(rows):
@@ -135,7 +142,8 @@ for wl in sorted(rows):
             f"{'-':>{w}}"
         print(f"{wl:14}{mem:12}{f(ipc, 8, 3)}{f(norm, 7)}"
               f"{f(h, 10, 0)}{f(mi, 9, 0)}{f(hp, 7, 1)}{f(rh, 8, 1)}"
-              f"{f(r.get('hitlat'), 10, 1)}{f(r.get('sim_ms'), 8)}"
+              f"{f(r.get('hitlat'), 10, 1)}{f(r.get('acts'), 10, 0)}"
+              f"{f(r.get('opents'), 9, 1)}{f(r.get('sim_ms'), 8)}"
               f"{f(r.get('wall'), 8, 0)}{f(r.get('rss'), 8)}  {r['note']}")
         total_wall += r.get("wall") or 0
 

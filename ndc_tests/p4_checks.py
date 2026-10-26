@@ -85,6 +85,10 @@ def metrics(mem, s):
     m = {}
     rb = tot(s, INTF + "readBursts")
     m["rowhit"] = tot(s, INTF + "readRowHits") / rb if rb else None
+    # aggressor-on time: activations and how long rows stayed open
+    m["acts"] = tot(s, INTF + "acts")
+    m["opents"] = (tot(s, INTF + "rowOpenTicks") / m["acts"] / 1e3
+                   if m["acts"] else None)
     if mem.startswith("ndc"):
         h = tot(s, NDCM + "readHits") + tot(s, NDCM + "readVBHits")
         mi = tot(s, NDCM + "readMisses")
@@ -112,6 +116,10 @@ def metrics(mem, s):
 
 def identities(mem, s):
     """(description, left, right) of every identity on the drained dump."""
+    # every design: a burst that is not a row-buffer hit needs an ACT
+    common = [("ACTs = bursts - row-buffer hits", tot(s, INTF + "acts"),
+               tot(s, INTF + "readBursts") + tot(s, INTF + "writeBursts") -
+               tot(s, INTF + "readRowHits") - tot(s, INTF + "writeRowHits"))]
     if mem == "dram_cache":
         rh, wh = tot(s, MGR + "numRdHit"), tot(s, MGR + "numWrHit")
         rmc = tot(s, MGR + "numRdMissClean")
@@ -119,7 +127,7 @@ def identities(mem, s):
         wmc = tot(s, MGR + "numWrMissClean")
         wmd = tot(s, MGR + "numWrMissDirty")
         reads, writes = rh + rmc + rmd, wh + wmc + wmd
-        return [
+        return common + [
             ("local reads = all requests", tot(s, MGR + "sentLocRdPort"),
              reads + writes),
             ("far reads = read misses", tot(s, MGR + "sentFarRdPort"),
@@ -134,7 +142,7 @@ def identities(mem, s):
         bus = tot(s, INTF + "dramBytesRead") + \
             tot(s, INTF + "dramBytesWritten")
         dv = tot(s, ALM + "dirtyVictims")
-        return [
+        return common + [
             ("TAD RD = all requests", rd,
              tot(s, ALM + "readReqs") + tot(s, ALM + "writeReqs")),
             ("TAD RD = RDs sent", rd, tot(s, ALM + "locRDs")),
@@ -154,7 +162,7 @@ def identities(mem, s):
     res = tot(s, NDCI + "resIssued")
     bus = tot(s, INTF + "dramBytesRead") + tot(s, INTF + "dramBytesWritten")
     hits = tot(s, NDCI + "rdHits") + tot(s, NDCI + "rdVBHits")
-    return [
+    return common + [
         ("RD = read requests + partial writes", rd,
          tot(s, NDCM + "readReqs") + tot(s, NDCM + "partialWrites")),
         ("RD = RDs sent", rd, tot(s, NDCM + "locRDs")),
@@ -227,6 +235,17 @@ def main():
                 check(gains[wl] > gains["mix7"],
                       f"IPC gain NDC16/baseline {wl} {gains[wl]:.3f} > "
                       f"Mix7 {gains['mix7']:.3f}")
+
+    print("== 2b. activations and row-open time (no PASS/FAIL; the DRAM "
+          "cache's aggressor-on time)")
+    for (wl, mem), (s, _) in sorted(window.items()):
+        if mem == "none":
+            continue
+        m = metrics(mem, s)
+        print(f"        {wl:10} {mem:10} {m['acts']:12.0f} ACTs, rows open "
+              f"{m['opents']:8.1f} ns on average"
+              if m["opents"] is not None else
+              f"        {wl:10} {mem:10} no activations")
 
     print("== 3. warm-up: cold-miss share of the window (flag > 25 %)")
     for (wl, mem), (s, _) in sorted(window.items()):
