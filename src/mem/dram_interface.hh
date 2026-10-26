@@ -613,6 +613,13 @@ class DRAMInterface : public MemInterface
         statistics::Formula readRowHitRate;
         statistics::Formula writeRowHitRate;
         statistics::Histogram bytesPerActivate;
+
+        // activations and how long rows stay open (a read-disturbance
+        // study's aggressor-on time)
+        statistics::Scalar acts;
+        statistics::Scalar rowOpenTicks;
+        statistics::Histogram rowOpenTime;
+        statistics::Formula avgRowOpenTime;
         // Number of bytes transferred to/from DRAM
         statistics::Scalar dramBytesRead;
         statistics::Scalar dramBytesWritten;

@@ -190,6 +190,8 @@ DRAMInterface::activateBank(Rank& rank_ref, Bank& bank_ref,
     // update the open row
     assert(bank_ref.openRow == Bank::NO_ROW);
     bank_ref.openRow = row;
+    bank_ref.actAt = act_at;
+    ++stats.acts;
 
     // start counting anew, this covers both the case when we
     // auto-precharged, and when this access is forced to
@@ -308,6 +310,12 @@ DRAMInterface::prechargeBank(Rank& rank_ref, Bank& bank, Tick pre_tick,
                                              rank_ref.banks[i].preAllowedAt);
         }
     }
+
+    // how long this row was open (its aggressor-on time if it was the
+    // aggressor of a read-disturbance study)
+    const Tick open_ticks = pre_at - bank.actAt;
+    stats.rowOpenTicks += open_ticks;
+    stats.rowOpenTime.sample(open_ticks);
 
     Tick pre_done_at = pre_at + tRP;
 
@@ -1885,6 +1893,15 @@ DRAMInterface::DRAMStats::DRAMStats(DRAMInterface &_dram)
 
     ADD_STAT(bytesPerActivate, statistics::units::Byte::get(),
              "Bytes accessed per row activation"),
+    ADD_STAT(acts, statistics::units::Count::get(),
+             "Number of row activations"),
+    ADD_STAT(rowOpenTicks, statistics::units::Tick::get(),
+             "Total time rows were open, summed over the banks"),
+    ADD_STAT(rowOpenTime, statistics::units::Tick::get(),
+             "Time a row stayed open, per activation"),
+    ADD_STAT(avgRowOpenTime, statistics::units::Rate<
+                 statistics::units::Tick, statistics::units::Count>::get(),
+             "Average time a row stayed open"),
     ADD_STAT(dramBytesRead, statistics::units::Byte::get(),
             "Total bytes read"),
     ADD_STAT(dramBytesWritten, statistics::units::Byte::get(),
@@ -1933,6 +1950,11 @@ DRAMInterface::DRAMStats::regStats()
               dram.maxAccessesPerRow : dram.rowBufferSize)
         .flags(nozero);
 
+    // open times range from tRAS to a refresh interval or more, so let
+    // the histogram pick its own buckets
+    rowOpenTime.init(16).flags(nozero);
+    avgRowOpenTime.precision(1);
+
     peakBW.precision(2);
     busUtil.precision(2);
     busUtilWrite.precision(2);
@@ -1947,6 +1969,8 @@ DRAMInterface::DRAMStats::regStats()
 
     readRowHitRate = (readRowHits / readBursts) * 100;
     writeRowHitRate = (writeRowHits / writeBursts) * 100;
+
+    avgRowOpenTime = rowOpenTicks / acts;
 
     avgRdBW = (dramBytesRead / 1000000) / simSeconds;
     avgWrBW = (dramBytesWritten / 1000000) / simSeconds;

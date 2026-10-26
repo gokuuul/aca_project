@@ -101,10 +101,14 @@ class MemInterface : public AbstractMemory
         uint32_t rowAccesses;
         uint32_t bytesAccessed;
 
+        /** When the open row was activated, for the time it stays open
+         *  (a read-disturbance study's aggressor-on time). */
+        Tick actAt;
+
         Bank() :
             openRow(NO_ROW), bank(0), bankgr(0),
             rdAllowedAt(0), wrAllowedAt(0), preAllowedAt(0), actAllowedAt(0),
-            rowAccesses(0), bytesAccessed(0)
+            rowAccesses(0), bytesAccessed(0), actAt(0)
         { }
     };
 
