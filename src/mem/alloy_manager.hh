@@ -287,8 +287,15 @@ class AlloyManager : public AbstractMemory
 
     /** Busy sets, by set number in the channel. */
     std::unordered_map<uint64_t, Entry *> orb;
+
+    /** A request waiting for a busy set, and when it started to wait. */
+    struct Waiting
+    {
+        PacketPtr pkt;
+        Tick since;
+    };
     /** Requests to busy sets, oldest first; the manager owns them. */
-    std::deque<PacketPtr> crb;
+    std::deque<Waiting> crb;
     /** WB buffer: dirty victims waiting for their far write. */
     std::map<Addr, std::array<uint8_t, LINE>> wbBuffer;
     std::deque<Addr> wbOrder;
@@ -330,6 +337,9 @@ class AlloyManager : public AbstractMemory
         statistics::Scalar farReads;
         statistics::Scalar farWrites;
         statistics::Scalar crbWaits;
+        statistics::Scalar crbWaitTicks;
+        statistics::Scalar crbWaitMax;
+        statistics::Formula avgCrbWait;
         statistics::Scalar refusedReqs;
         statistics::Scalar wbRefused;
         statistics::Scalar totReadHitLat;

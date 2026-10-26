@@ -181,8 +181,8 @@ AlloyManager::setBusy(uint64_t set) const
 {
     if (orb.count(set))
         return true;
-    for (PacketPtr p : crb) {
-        if (locate(lineOf(p->getAddr())).set == set)
+    for (const Waiting &w : crb) {
+        if (locate(lineOf(w.pkt->getAddr())).set == set)
             return true;
     }
     return false;
@@ -275,7 +275,7 @@ AlloyManager::recvTimingReq(PacketPtr pkt)
     }
 
     if (busy) {
-        crb.push_back(own);
+        crb.push_back({own, curTick()});
         ++alloyStats.crbWaits;
         auto it = orb.find(set);
         if (it != orb.end())
@@ -382,18 +382,22 @@ AlloyManager::finish(Entry *e)
     // started here is busy again for the later ones
     for (auto it = crb.begin(); it != crb.end() &&
          orb.size() + port.respQueueSize() < orbMaxSize;) {
-        if (orb.count(locate(lineOf((*it)->getAddr())).set)) {
+        if (orb.count(locate(lineOf(it->pkt->getAddr())).set)) {
             ++it;
             continue;
         }
-        PacketPtr p = *it;
+        const Waiting w = *it;
         it = crb.erase(it);
-        startRequest(p);
+        const Tick waited = curTick() - w.since;
+        alloyStats.crbWaitTicks += waited;
+        if (waited > alloyStats.crbWaitMax.value())
+            alloyStats.crbWaitMax = waited;
+        startRequest(w.pkt);
     }
     // what is still in the CRB waits for a set (its WR) or for an ORB
     // entry (any WR)
-    for (PacketPtr p : crb) {
-        auto it = orb.find(locate(lineOf(p->getAddr())).set);
+    for (const Waiting &w : crb) {
+        auto it = orb.find(locate(lineOf(w.pkt->getAddr())).set);
         if (it != orb.end())
             markUrgent(it->second);
         else
@@ -754,10 +758,11 @@ AlloyManager::recvFunctional(PacketPtr pkt)
             std::memcpy(out, e->data, LINE);
         else if (e && e->isWrite)
             std::memcpy(out + e->wrOffset, e->wrBytes, e->wrSize);
-        for (PacketPtr p : crb) {
-            if (p->isWrite()) {
-                copyOverlap(p->getAddr(), p->getConstPtr<uint8_t>(),
-                            p->getSize(), line, out, LINE);
+        for (const Waiting &w : crb) {
+            if (w.pkt->isWrite()) {
+                copyOverlap(w.pkt->getAddr(),
+                            w.pkt->getConstPtr<uint8_t>(),
+                            w.pkt->getSize(), line, out, LINE);
             }
         }
         pkt->setData(out + (addr - line));
@@ -796,10 +801,10 @@ AlloyManager::recvFunctional(PacketPtr pkt)
                             e->wrBytes, e->wrSize);
             }
         }
-        for (PacketPtr p : crb) {
-            if (p->isWrite()) {
-                copyOverlap(addr, in, size, p->getAddr(),
-                            p->getPtr<uint8_t>(), p->getSize());
+        for (const Waiting &w : crb) {
+            if (w.pkt->isWrite()) {
+                copyOverlap(addr, in, size, w.pkt->getAddr(),
+                            w.pkt->getPtr<uint8_t>(), w.pkt->getSize());
             }
         }
         port.trySatisfyFunctional(pkt);     // queued responses
@@ -925,6 +930,13 @@ AlloyManager::AlloyManagerStats::AlloyManagerStats(AlloyManager &m)
                "write-backs to main memory"),
       ADD_STAT(crbWaits, statistics::units::Count::get(),
                "requests that waited in the CRB for a busy set"),
+      ADD_STAT(crbWaitTicks, statistics::units::Tick::get(),
+               "total time requests waited in the CRB"),
+      ADD_STAT(crbWaitMax, statistics::units::Tick::get(),
+               "longest time a request waited in the CRB"),
+      ADD_STAT(avgCrbWait, statistics::units::Rate<
+                   statistics::units::Tick, statistics::units::Count>::get(),
+               "average time a waiting request spent in the CRB"),
       ADD_STAT(refusedReqs, statistics::units::Count::get(),
                "requests refused (ORB or CRB full)"),
       ADD_STAT(wbRefused, statistics::units::Count::get(),
@@ -957,6 +969,7 @@ AlloyManager::AlloyManagerStats::AlloyManagerStats(AlloyManager &m)
 {
     avgReadHitLat = totReadHitLat / readHits;
     avgReadMissLat = totReadMissLat / readMisses;
+    avgCrbWait = crbWaitTicks / crbWaits;
 }
 
 } // namespace memory
