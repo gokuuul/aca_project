@@ -35,6 +35,16 @@ parser.add_argument("--vb-entries", type=int, default=16,
                     help="NDC victim buffer entries per bank group")
 parser.add_argument("--cores", type=int, default=1)
 parser.add_argument("--cpu", choices=["o3", "timing"], default="o3")
+parser.add_argument("--max-row-accesses", type=int, default=0,
+                    help="RowPress: close a DRAM-cache row after N column "
+                         "accesses (0 = the preset default, 32); raise it "
+                         "so refresh is the only limit")
+parser.add_argument("--track-row-opens", action="store_true",
+                    help="RowPress: dump per-row open times and the "
+                         "aggressor's neighbour activations")
+parser.add_argument("--dram-cache-size", default="1GiB",
+                    help="1GiB = Table III; a smaller cache makes a "
+                         "workload miss without a huge footprint")
 parser.add_argument("binary")
 parser.add_argument("args", nargs=argparse.REMAINDER)
 args = parser.parse_args()
@@ -45,8 +55,11 @@ processor = SimpleProcessor(cpu_type=cpu_type, num_cores=args.cores,
 configure_o3(processor)
 
 board = SimpleBoard(clk_freq=CPU_CLOCK, processor=processor,
-                    memory=make_memory(args.memory, args.vb_entries,
-                     args.ndc_eager_writes),
+                    memory=make_memory(
+                        args.memory, args.vb_entries, args.ndc_eager_writes,
+                        cache_size=args.dram_cache_size,
+                        max_row_accesses=args.max_row_accesses,
+                        track_row_opens=args.track_row_opens),
                     cache_hierarchy=NDCCacheHierarchy())
 board.set_se_binary_workload(
     BinaryResource(local_path=os.path.abspath(args.binary)),

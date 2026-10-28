@@ -122,7 +122,8 @@ ATOMIC_LATENCY_NONE = "75048ps"
 
 def make_memory(kind, vb_entries=16, eager_writes=False,
                 diag_shadow=False, replacement="paper", atomic_latency="",
-                cache_size="1GiB"):
+                cache_size="1GiB", max_row_accesses=0,
+                track_row_opens=False):
     """'dram_cache' (Table III, baseline policy), 'ndc16' / 'ndc8'
     (Native DRAM Cache, Phase 3), 'alloy' (direct-mapped Alloy Cache, no
     predictor; vb_entries and replacement do not apply) or 'none'
@@ -134,17 +135,23 @@ def make_memory(kind, vb_entries=16, eager_writes=False,
     the Phase 4-mini item 4 diagnostic."""
     if kind == "dram_cache":
         return DRAMCacheMemory(cache_size=cache_size, diag_shadow=diag_shadow,
+                               max_row_accesses=max_row_accesses,
+                               track_row_opens=track_row_opens,
                                atomic_latency=atomic_latency)
     if kind in ("ndc16", "ndc8"):
         return NDCMemory(cache_size=cache_size,
                          ways=16 if kind == "ndc16" else 8,
+                         max_row_accesses=max_row_accesses,
+                         track_row_opens=track_row_opens,
                          vb_entries=vb_entries, eager_writes=eager_writes,
                          diag_shadow=diag_shadow, replacement=replacement,
                          atomic_latency=atomic_latency)
     if kind == "alloy":
         return AlloyMemory(cache_size=cache_size, eager_writes=eager_writes,
                            diag_shadow=diag_shadow,
-                           atomic_latency=atomic_latency)
+                           atomic_latency=atomic_latency,
+                           max_row_accesses=max_row_accesses,
+                           track_row_opens=track_row_opens)
     if kind == "none":
         return NoCacheMemory()
     raise ValueError(kind)

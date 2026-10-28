@@ -55,6 +55,13 @@ parser.add_argument("--ndc-eager-writes", action="store_true",
                     help="NDC: write every queued WR when idle (A3.12)")
 parser.add_argument("--vb-entries", type=int, default=16)
 parser.add_argument("--cores", type=int, default=8)
+parser.add_argument("--max-row-accesses", type=int, default=0,
+                    help="RowPress: close a DRAM-cache row after N column "
+                         "accesses (0 = preset default); raise it so "
+                         "refresh is the only limit")
+parser.add_argument("--track-row-opens", action="store_true",
+                    help="RowPress: dump per-row open times and the "
+                         "aggressor's neighbour activations")
 parser.add_argument("--dram-cache-size", default="1GiB",
                     help="1GiB = Table III (the paper configuration); a "
                          "smaller cache makes a workload miss without a "
@@ -81,7 +88,9 @@ configure_o3(processor._switchable_cores["switch"])
 board = SimpleBoard(clk_freq=CPU_CLOCK, processor=processor,
                     memory=make_memory(args.memory, args.vb_entries,
                                        args.ndc_eager_writes,
-                                       cache_size=args.dram_cache_size),
+                                       cache_size=args.dram_cache_size,
+                                       max_row_accesses=args.max_row_accesses,
+                                       track_row_opens=args.track_row_opens),
                     cache_hierarchy=NDCCacheHierarchy())
 binary = os.path.abspath(args.binary)
 board.set_se_binary_workload(BinaryResource(local_path=binary),

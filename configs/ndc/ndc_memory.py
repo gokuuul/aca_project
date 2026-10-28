@@ -51,6 +51,15 @@ from ndc_dram import (
 )
 
 GiB = 1024 ** 3
+
+
+def _rowpress(intf, max_row_accesses, track_row_opens):
+    """Apply the read-disturbance knobs to one DRAM-cache interface."""
+    if max_row_accesses:
+        intf.max_accesses_per_row = max_row_accesses
+    if track_row_opens:
+        intf.track_row_opens = True
+    return intf
 MiB = 1024 ** 2
 
 
@@ -105,9 +114,12 @@ class DRAMCacheMemory(AbstractMemorySystem):
                  channel_bits=(12, 13), policy="CascadeLakeNoPartWrs",
                  link_delay="30ns",
                  mem_ctrl_static_latency=DEFAULT_MEM_CTRL_STATIC_LATENCY,
-                 diag_shadow=False, atomic_latency=""):
+                 diag_shadow=False, atomic_latency="",
+                 max_row_accesses=0, track_row_opens=False):
         super().__init__()
         self._ctrl_latency = mem_ctrl_static_latency
+        self._max_row_accesses = max_row_accesses
+        self._track_row_opens = track_row_opens
         self._size = _size(size)
         self._cache_size = _size(cache_size)
         self._channels = channels
@@ -146,18 +158,20 @@ class DRAMCacheMemory(AbstractMemorySystem):
             HBMCtrl(
                 static_frontend_latency=mem_ctrl_static_latency,
                 static_backend_latency=mem_ctrl_static_latency,
-                dram=HBM3_6400_1x32(
+                dram=_rowpress(HBM3_6400_1x32(
                     range=AddrRange(0, size=chan_cache, masks=[1 << 6],
                                     intlvMatch=0),
                     # one device per pseudo-channel holds its half of the
                     # channel's cache (128 MiB at 1 GiB, as before)
                     device_size=f"{chan_cache // 2}B",
                     in_addr_map=False, null=True),
-                dram_2=HBM3_6400_1x32(
+                    max_row_accesses, track_row_opens),
+                dram_2=_rowpress(HBM3_6400_1x32(
                     range=AddrRange(0, size=chan_cache, masks=[1 << 6],
                                     intlvMatch=1),
                     device_size=f"{chan_cache // 2}B",
                     in_addr_map=False, null=True),
+                    max_row_accesses, track_row_opens),
             )
             for _ in range(channels)
         ]
@@ -227,7 +241,8 @@ class NDCMemory(DRAMCacheMemory):
                  link_delay="30ns",
                  mem_ctrl_static_latency=DEFAULT_MEM_CTRL_STATIC_LATENCY,
                  seed=1, eager_writes=False, diag_shadow=False,
-                 replacement="paper", atomic_latency=""):
+                 replacement="paper", atomic_latency="",
+                 max_row_accesses=0, track_row_opens=False):
         AbstractMemorySystem.__init__(self)
         self._ctrl_latency = mem_ctrl_static_latency
         self._size = _size(size)
@@ -243,7 +258,7 @@ class NDCMemory(DRAMCacheMemory):
         def ndc_pc(ch, pc):
             # each pseudo-channel holds its share of the cache (real bytes
             # in its NDC device, A3.5) on the channel's device range
-            return NDC_HBM3_6400_1x32(
+            _i = NDC_HBM3_6400_1x32(
                 range=AddrRange(0, size=chan_cache, masks=[1 << 6],
                                 intlvMatch=pc),
                 in_addr_map=False,
@@ -257,6 +272,8 @@ class NDCMemory(DRAMCacheMemory):
                 # diagnostic only; "paper" is NDC Sec. IV-C
                 **({} if replacement == "paper"
                    else {"ndc_diag_replacement": replacement}))
+            _rowpress(_i, max_row_accesses, track_row_opens)
+            return _i
 
         self.managers = [
             NDCManager(
@@ -304,7 +321,8 @@ class AlloyMemory(DRAMCacheMemory):
     def __init__(self, size="2GiB", cache_size="1GiB", channels=4,
                  channel_bits=(12, 13), tag_bits=0, link_delay="30ns",
                  mem_ctrl_static_latency=DEFAULT_MEM_CTRL_STATIC_LATENCY,
-                 eager_writes=False, diag_shadow=False, atomic_latency=""):
+                 eager_writes=False, diag_shadow=False, atomic_latency="",
+                 max_row_accesses=0, track_row_opens=False):
         AbstractMemorySystem.__init__(self)
         self._ctrl_latency = mem_ctrl_static_latency
         self._size = _size(size)
@@ -321,12 +339,12 @@ class AlloyMemory(DRAMCacheMemory):
         def alloy_pc(pc):
             # pseudo-channel pc owns [pc x P, (pc + 1) x P) of the channel
             # (AlloyAddrMap), so a 96 B TAD window is never split
-            return ALLOY_HBM3_6400_1x32(
+            return _rowpress(ALLOY_HBM3_6400_1x32(
                 range=AddrRange(pc * pc_cache, size=pc_cache),
                 in_addr_map=False,
                 device_size=f"{pc_cache}B",
                 alloy_local_bytes=f"{local_bytes}B",
-                alloy_tag_bits=tag_bits)
+                alloy_tag_bits=tag_bits), max_row_accesses, track_row_opens)
 
         self.managers = [
             AlloyManager(
