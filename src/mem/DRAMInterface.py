@@ -61,6 +61,12 @@ class DRAMInterface(MemInterface):
         16, "Max accesses per row before closing"
     )
 
+    # read-disturbance (RowPress) studies: track how long each row stays
+    # open and the activations of neighbour rows; off by default
+    track_row_opens = Param.Bool(
+        False, "record per-row open times for a read-disturbance study"
+    )
+
     # default to 0 bank groups per rank, indicating bank group architecture
     # is not used
     # update per memory class when bank group architecture is supported

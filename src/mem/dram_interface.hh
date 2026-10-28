@@ -46,6 +46,8 @@
 #ifndef __DRAM_INTERFACE_HH__
 #define __DRAM_INTERFACE_HH__
 
+#include <unordered_map>
+
 #include "mem/drampower.hh"
 #include "mem/mem_interface.hh"
 #include "params/DRAMInterface.hh"
@@ -586,6 +588,7 @@ class DRAMInterface : public MemInterface
 
         void regStats() override;
         void resetStats() override;
+        void preDumpStats() override;
 
         DRAMInterface &dram;
 
@@ -668,6 +671,32 @@ class DRAMInterface : public MemInterface
     {
         return (burstInterleave ? tBURST_MAX / 2 : tBURST);
     }
+
+    /**
+     * Per-row open-time tracking for read-disturbance (RowPress) studies.
+     * When trackRowOpens is set, every time a row is precharged we record,
+     * for that (bank, row), how long it was open and how many column
+     * accesses it served. dumpRowOpens() then names the aggressor (the row
+     * held open longest) and the activations of its neighbour rows (the
+     * victims). Off by default, so ordinary runs pay nothing.
+     */
+    struct RowOpenStat
+    {
+        uint64_t acts = 0;          ///< activations of this row
+        Tick totalOpen = 0;         ///< total time it was open
+        Tick maxOpen = 0;           ///< longest single open interval
+        uint32_t maxAccesses = 0;   ///< most column accesses in one open
+        /** (open duration, column accesses) of each activation, capped. */
+        std::vector<std::pair<Tick, uint32_t>> opens;
+    };
+    const bool trackRowOpens;
+    std::unordered_map<uint64_t, RowOpenStat> rowOpens;
+    uint8_t rowOpenBankGroup[256] = {0};   ///< bank -> its bank group
+    static uint64_t rowKey(uint8_t bank, uint64_t row)
+    { return (uint64_t(bank) << 40) | (row & ((uint64_t(1) << 40) - 1)); }
+    /** Print the aggressor rows and their neighbours' activations (called
+     *  on a stats dump when trackRowOpens is set). */
+    void dumpRowOpens(unsigned top = 20, uint64_t min_acts = 100) const;
 
   public:
     /**

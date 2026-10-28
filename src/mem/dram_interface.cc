@@ -40,6 +40,8 @@
 
 #include "mem/dram_interface.hh"
 
+#include <algorithm>
+
 #include "base/bitfield.hh"
 #include "base/cprintf.hh"
 #include "base/trace.hh"
@@ -293,6 +295,7 @@ DRAMInterface::prechargeBank(Rank& rank_ref, Bank& bank, Tick pre_tick,
     // the page
     stats.bytesPerActivate.sample(bank.bytesAccessed);
 
+    const uint32_t closing_row = bank.openRow;  // before it is cleared
     bank.openRow = Bank::NO_ROW;
 
     Tick pre_at = pre_tick;
@@ -316,6 +319,16 @@ DRAMInterface::prechargeBank(Rank& rank_ref, Bank& bank, Tick pre_tick,
     const Tick open_ticks = pre_at - bank.actAt;
     stats.rowOpenTicks += open_ticks;
     stats.rowOpenTime.sample(open_ticks);
+    if (trackRowOpens) {
+        rowOpenBankGroup[bank.bank] = bank.bankgr;
+        RowOpenStat &rs = rowOpens[rowKey(bank.bank, closing_row)];
+        ++rs.acts;
+        rs.totalOpen += open_ticks;
+        rs.maxOpen = std::max(rs.maxOpen, open_ticks);
+        rs.maxAccesses = std::max(rs.maxAccesses, bank.rowAccesses);
+        if (rs.opens.size() < 4096)
+            rs.opens.emplace_back(open_ticks, bank.rowAccesses);
+    }
 
     Tick pre_done_at = pre_at + tRP;
 
@@ -348,6 +361,49 @@ DRAMInterface::prechargeBank(Rank& rank_ref, Bank& bank, Tick pre_tick,
         ++rank_ref.outstandingEvents;
     } else if (rank_ref.prechargeEvent.when() < pre_done_at) {
         reschedule(rank_ref.prechargeEvent, pre_done_at);
+    }
+}
+
+void
+DRAMInterface::dumpRowOpens(unsigned top, uint64_t min_acts) const
+{
+    // the RowPress aggressor holds its row open the longest, so rank the
+    // tracked rows by mean open time and report the top few, each with its
+    // neighbour rows' activations (the victims a disturbance would hit)
+    std::vector<std::pair<uint64_t, const RowOpenStat *>> v;
+    uint64_t max_acts = 0;
+    for (const auto &kv : rowOpens) {
+        max_acts = std::max(max_acts, kv.second.acts);
+        if (kv.second.acts >= min_acts)
+            v.emplace_back(kv.first, &kv.second);
+    }
+    // sort by mean open time: the RowPress aggressor is held open longest
+    std::sort(v.begin(), v.end(), [](const auto &a, const auto &b) {
+        return double(a.second->totalOpen) / a.second->acts >
+               double(b.second->totalOpen) / b.second->acts;
+    });
+
+    inform("%s: %llu rows activated, busiest got %llu activations; "
+           "%llu rows with >= %llu activations (aggressor candidates); "
+           "tREFI = %llu ns", name(), (unsigned long long)rowOpens.size(),
+           max_acts, (unsigned long long)v.size(), min_acts, tREFI / 1000);
+    if (v.empty())
+        return;
+    for (size_t i = 0; i < v.size() && i < top; ++i) {
+        const uint64_t key = v[i].first;
+        const RowOpenStat &rs = *v[i].second;
+        const uint8_t bank = key >> 40;
+        const uint64_t row = key & ((uint64_t(1) << 40) - 1);
+        // neighbour rows (+/-1) in the same bank: the RowPress victims
+        auto nbr = [&](uint64_t r) -> uint64_t {
+            auto it = rowOpens.find(rowKey(bank, r));
+            return it == rowOpens.end() ? 0 : it->second.acts;
+        };
+        inform("  bank %u bg %u row %llu: acts %llu, mean open %llu ns, "
+               "max open %llu ns, max reads/open %u | victim acts "
+               "row-1 %llu row+1 %llu", bank, rowOpenBankGroup[bank], row,
+               rs.acts, rs.totalOpen / rs.acts / 1000, rs.maxOpen / 1000,
+               rs.maxAccesses, row ? nbr(row - 1) : 0, nbr(row + 1));
     }
 }
 
@@ -663,6 +719,7 @@ DRAMInterface::DRAMInterface(const DRAMInterfaceParams &_p)
       rdToWrDlySameBG(_p.tRTW + _p.tBURST_MAX),
       pageMgmt(_p.page_policy),
       maxAccessesPerRow(_p.max_accesses_per_row),
+      trackRowOpens(_p.track_row_opens),
       timeStampOffset(0), activeRank(0),
       enableDRAMPowerdown(_p.enable_dram_powerdown),
       lastStatsResetTick(0),
@@ -1848,6 +1905,14 @@ void
 DRAMInterface::DRAMStats::resetStats()
 {
     dram.lastStatsResetTick = curTick();
+}
+
+void
+DRAMInterface::DRAMStats::preDumpStats()
+{
+    statistics::Group::preDumpStats();
+    if (dram.trackRowOpens)
+        dram.dumpRowOpens();
 }
 
 DRAMInterface::DRAMStats::DRAMStats(DRAMInterface &_dram)
