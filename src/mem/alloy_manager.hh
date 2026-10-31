@@ -69,6 +69,7 @@
 #include <map>
 #include <memory>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "base/statistics.hh"
@@ -287,6 +288,8 @@ class AlloyManager : public AbstractMemory
 
     /** Busy sets, by set number in the channel. */
     std::unordered_map<uint64_t, Entry *> orb;
+    /** Frames already logged for RowPress mapping discovery (R3). */
+    std::unordered_set<Addr> rpSeenFrames;
 
     /** A request waiting for a busy set, and when it started to wait. */
     struct Waiting

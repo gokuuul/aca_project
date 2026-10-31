@@ -58,6 +58,7 @@
 #include <map>
 #include <memory>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "base/statistics.hh"
@@ -269,6 +270,8 @@ class NDCManager : public AbstractMemory
     RequestorID farRequestor = Request::invldRequestorId;
 
     std::unordered_map<Addr, Entry *> orb;
+    /** Frames already logged for RowPress mapping discovery (R3). */
+    std::unordered_set<Addr> rpSeenFrames;
     /** Requests to busy lines, oldest first; the manager owns them. */
     std::deque<PacketPtr> crb;
     /** WB buffer: rescued dirty victims waiting for their far write. */

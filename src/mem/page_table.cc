@@ -51,7 +51,10 @@ EmulationPageTable::map(Addr vaddr, Addr paddr, int64_t size, uint64_t flags)
     // starting address must be page aligned
     assert(pageOffset(vaddr) == 0);
 
-    DPRINTF(MMU, "Allocating Page: %#x-%#x\n", vaddr, vaddr + size);
+    // paddr included for RowPress eviction-set discovery (R3): it gives
+    // the virtual-to-physical frame mapping the attack's filler math needs
+    DPRINTF(MMU, "Allocating Page: %#x-%#x -> paddr %#x\n", vaddr,
+            vaddr + size, paddr);
 
     while (size > 0) {
         auto it = pTable.find(vaddr);

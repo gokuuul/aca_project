@@ -34,6 +34,7 @@
 #include "base/trace.hh"
 #include "debug/Alloy.hh"
 #include "debug/Drain.hh"
+#include "debug/RowPressMap.hh"
 #include "sim/system.hh"
 
 namespace gem5
@@ -242,7 +243,20 @@ AlloyManager::recvTimingReq(PacketPtr pkt)
 
     // a busy set waits in the CRB; a free one needs an ORB entry (ORB
     // entries + queued responses, as for F2.2)
-    const uint64_t set = locate(line).set;
+    const AlloyLocation mloc = locate(line);
+    // RowPress discovery (R3): log each physical frame's mapping once, so
+    // the eviction set can be derived from the real device, not a guess
+    if (debug::RowPressMap) {
+        const Addr frame = line >> 12;
+        if (rpSeenFrames.insert(frame).second) {
+            const Addr local = getAddrRange().removeIntlvBits(line);
+            DPRINTF(RowPressMap, "paddr %#x frame %#x -> pc %d bg %d "
+                    "bank %d row %llu set %llu gem5bank %u\n", line, frame,
+                    mloc.pc, mloc.bg, mloc.bank, mloc.row, mloc.set,
+                    mloc.bank * map->bankGroups() + mloc.bg);
+        }
+    }
+    const uint64_t set = mloc.set;
     const bool busy = setBusy(set);
     const bool room = busy ? crb.size() < crbMaxSize
                            : orb.size() + port.respQueueSize() < orbMaxSize;

@@ -34,6 +34,7 @@
 #include "base/trace.hh"
 #include "debug/Drain.hh"
 #include "debug/NDC.hh"
+#include "debug/RowPressMap.hh"
 #include "sim/system.hh"
 
 namespace gem5
@@ -238,6 +239,19 @@ NDCManager::recvTimingReq(PacketPtr pkt)
     const Addr line = lineOf(pkt->getAddr());
     panic_if(lineOf(pkt->getAddr() + pkt->getSize() - 1) != line,
              "NDC manager %s: %s crosses a line", name(), pkt->print());
+
+    // RowPress discovery (R3): log each physical frame's mapping once, so
+    // the eviction set can be derived from the real device, not a guess
+    if (debug::RowPressMap) {
+        const Addr frame = line >> 12;
+        if (rpSeenFrames.insert(frame).second) {
+            const NDCLocation l = locate(line);
+            DPRINTF(RowPressMap, "paddr %#x frame %#x -> pc %d bg %d bank "
+                    "%d row %llu set %llu gem5bank %u\n", line, frame, l.pc,
+                    l.bg, l.bank, l.row, map->setInPC(l),
+                    l.bank * map->bankGroups() + l.bg);
+        }
+    }
 
     // a busy line waits in the CRB (NDC_TASK Sec. 7.2); a free one needs
     // an ORB entry (ORB entries + queued responses, as for F2.2)
