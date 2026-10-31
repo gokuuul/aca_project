@@ -61,6 +61,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <string>
 #include <unordered_map>
 
 #include "base/types.hh"
@@ -73,6 +74,21 @@ namespace memory
 
 /** What a flipped bit of a cache row held (for counting by consequence). */
 enum class RowPressField { Data, Tag, Valid, Dirty, Other, NUM };
+
+/** Where an injected flip may land (a sensitivity knob, not the natural
+ *  rate): the whole row, only the live metadata bits (tag/valid/dirty, the
+ *  bits that change cache behaviour), or only data. */
+enum class RowPressTarget { All, Metadata, Data };
+
+inline RowPressTarget
+rowPressTargetFromString(const std::string &s)
+{
+    if (s == "metadata")
+        return RowPressTarget::Metadata;
+    if (s == "data")
+        return RowPressTarget::Data;
+    return RowPressTarget::All;
+}
 
 inline const char *
 rowPressFieldName(RowPressField f)

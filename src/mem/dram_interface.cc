@@ -735,6 +735,7 @@ DRAMInterface::DRAMInterface(const DRAMInterfaceParams &_p)
       trackRowOpens(_p.track_row_opens || _p.rowpress_enable),
       rowPressEnable(_p.rowpress_enable),
       rowPressScale(_p.rowpress_threshold_scale),
+      rowPressTarget(rowPressTargetFromString(_p.rowpress_target)),
       timeStampOffset(0), activeRank(0),
       enableDRAMPowerdown(_p.enable_dram_powerdown),
       lastStatsResetTick(0),

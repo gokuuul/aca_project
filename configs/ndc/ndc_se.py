@@ -50,6 +50,9 @@ parser.add_argument("--rowpress-enable", action="store_true",
                          "default, byte-identical when off)")
 parser.add_argument("--rowpress-scale", type=float, default=1.0,
                     help="scale HC_first (1.0 = measured HBM2 numbers)")
+parser.add_argument("--rowpress-target", choices=["all", "metadata", "data"],
+                    default="all",
+                    help="where injected flips land (sensitivity knob)")
 parser.add_argument("binary")
 parser.add_argument("args", nargs=argparse.REMAINDER)
 args = parser.parse_args()
@@ -66,7 +69,8 @@ board = SimpleBoard(clk_freq=CPU_CLOCK, processor=processor,
                         max_row_accesses=args.max_row_accesses,
                         track_row_opens=args.track_row_opens,
                         rowpress_enable=args.rowpress_enable,
-                        rowpress_scale=args.rowpress_scale),
+                        rowpress_scale=args.rowpress_scale,
+                        rowpress_target=args.rowpress_target),
                     cache_hierarchy=NDCCacheHierarchy())
 board.set_se_binary_workload(
     BinaryResource(local_path=os.path.abspath(args.binary)),

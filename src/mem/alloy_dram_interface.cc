@@ -121,9 +121,37 @@ AlloyDRAMInterface::init()
 RowPressField
 AlloyDRAMInterface::injectRowPressFlip(unsigned gem5_bank, uint64_t row)
 {
+    AlloyStore::RowStorage s = rowStorage(gem5_bank, row);
+
+    // rowpress_target restricts where the disturbed bit lands (a
+    // sensitivity knob). Alloy's metadata is the tag word at the start of
+    // each 72 B TAD: bits [0, tagBits) tag, [tagBits] V, [tagBits+1] D.
+    if (rowPressTarget == RowPressTarget::Metadata) {
+        const unsigned per_tad = map.liveTagBits() + 2;      // tag + V + D
+        const uint64_t pick =
+            rng->random<uint64_t>(0, map.tadsPerRow() * per_tad - 1);
+        const unsigned slot = pick / per_tad;
+        const unsigned f = pick % per_tad;
+        const uint64_t base = uint64_t(map.tadOffset(slot)) * 8;
+        s.bytes[(base + f) / 8] ^= uint8_t(1) << ((base + f) % 8);
+        if (f < map.liveTagBits()) return RowPressField::Tag;
+        return (f == map.liveTagBits()) ? RowPressField::Valid
+                                        : RowPressField::Dirty;
+    }
+    if (rowPressTarget == RowPressTarget::Data) {
+        // a random data byte of a random TAD (skip its 8 B tag word)
+        const unsigned slot =
+            rng->random<unsigned>(0, map.tadsPerRow() - 1);
+        const uint64_t base =
+            uint64_t(map.tadOffset(slot) + map.tagWordBytes()) * 8;
+        const uint64_t bit = base +
+            rng->random<uint64_t>(0, map.lineBytes() * 8 - 1);
+        s.bytes[bit / 8] ^= uint8_t(1) << (bit % 8);
+        return RowPressField::Data;
+    }
+
     // one uniformly random bit of the victim row's 1 KiB of TAD bytes
     // (tags interleaved with data); classify what it held via fieldOf
-    AlloyStore::RowStorage s = rowStorage(gem5_bank, row);
     const uint64_t bit = rng->random<uint64_t>(0, s.size * 8 - 1);
     s.bytes[bit / 8] ^= uint8_t(1) << (bit % 8);
     int slot;

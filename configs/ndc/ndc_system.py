@@ -124,7 +124,7 @@ def make_memory(kind, vb_entries=16, eager_writes=False,
                 diag_shadow=False, replacement="paper", atomic_latency="",
                 cache_size="1GiB", max_row_accesses=0,
                 track_row_opens=False, rowpress_enable=False,
-                rowpress_scale=1.0):
+                rowpress_scale=1.0, rowpress_target="all"):
     """'dram_cache' (Table III, baseline policy), 'ndc16' / 'ndc8'
     (Native DRAM Cache, Phase 3), 'alloy' (direct-mapped Alloy Cache, no
     predictor; vb_entries and replacement do not apply) or 'none'
@@ -140,6 +140,7 @@ def make_memory(kind, vb_entries=16, eager_writes=False,
                                track_row_opens=track_row_opens,
                                rowpress_enable=rowpress_enable,
                                rowpress_scale=rowpress_scale,
+                               rowpress_target=rowpress_target,
                                atomic_latency=atomic_latency)
     if kind in ("ndc16", "ndc8"):
         return NDCMemory(cache_size=cache_size,
@@ -148,6 +149,7 @@ def make_memory(kind, vb_entries=16, eager_writes=False,
                          track_row_opens=track_row_opens,
                          rowpress_enable=rowpress_enable,
                          rowpress_scale=rowpress_scale,
+                         rowpress_target=rowpress_target,
                          vb_entries=vb_entries, eager_writes=eager_writes,
                          diag_shadow=diag_shadow, replacement=replacement,
                          atomic_latency=atomic_latency)
@@ -158,7 +160,8 @@ def make_memory(kind, vb_entries=16, eager_writes=False,
                            max_row_accesses=max_row_accesses,
                            track_row_opens=track_row_opens,
                            rowpress_enable=rowpress_enable,
-                           rowpress_scale=rowpress_scale)
+                           rowpress_scale=rowpress_scale,
+                           rowpress_target=rowpress_target)
     if kind == "none":
         return NoCacheMemory()
     raise ValueError(kind)

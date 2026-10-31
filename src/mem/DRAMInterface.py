@@ -76,6 +76,12 @@ class DRAMInterface(MemInterface):
         "multiply HC_first (1.0 = the measured HBM2 numbers; smaller => "
         "flips with fewer activations, for short windows)",
     )
+    rowpress_target = Param.String(
+        "all",
+        "where an injected flip lands: 'all' (uniform over the row, the "
+        "honest rate), 'metadata' (only live tag/valid/dirty bits), or "
+        "'data' (only data) -- a sensitivity knob for metadata corruption",
+    )
 
     # default to 0 bank groups per rank, indicating bank group architecture
     # is not used

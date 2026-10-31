@@ -704,6 +704,7 @@ class DRAMInterface : public MemInterface
      *  unless rowpress_enable is set. */
     const bool rowPressEnable;
     const double rowPressScale;
+    const RowPressTarget rowPressTarget;
     std::unique_ptr<RowPressModel> rpModel;
     void enableRowPress(RowPressModel::Injector inject);
     uint8_t rowOpenBankGroup[256] = {0};   ///< bank -> its bank group

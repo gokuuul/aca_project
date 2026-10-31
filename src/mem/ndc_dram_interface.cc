@@ -147,10 +147,38 @@ NDCDRAMInterface::init()
 RowPressField
 NDCDRAMInterface::injectRowPressFlip(unsigned gem5_bank, uint64_t row)
 {
-    // one uniformly random bit of the victim row (data + metadata), as
-    // the real device would be disturbed; classify what it held
     NDCDevice::RowStorage s = rowStorage(gem5_bank, row);
     const uint64_t data_bits = s.dataBytes * 8;
+
+    // rowpress_target restricts where the disturbed bit lands (a
+    // sensitivity knob): metadata = a live tag/valid/dirty bit of a random
+    // way; data = a random data bit; all = uniform over the whole row
+    if (rowPressTarget == RowPressTarget::Metadata) {
+        // live metadata bits per way: the tag (map.tagBits()), V, D
+        const unsigned ways = s.metadataBytes /
+            NDCDevice::METADATA_BYTES_PER_WAY;
+        const unsigned tagb = map.tagBits();
+        const unsigned per_way = tagb + 2;              // tag + V + D
+        const uint64_t pick = rng->random<uint64_t>(0, ways * per_way - 1);
+        const unsigned way = pick / per_way;
+        const unsigned f = pick % per_way;
+        uint8_t *m = &s.metadata[way * NDCDevice::METADATA_BYTES_PER_WAY];
+        if (f < tagb) {                                  // a tag bit
+            m[f / 8] ^= uint8_t(1) << (f % 8);
+            return RowPressField::Tag;
+        }
+        // byte 2 holds V (bit 0) and D (bit 1) (ndc_device.cc)
+        m[2] ^= uint8_t(1) << (f - tagb);
+        return (f == tagb) ? RowPressField::Valid : RowPressField::Dirty;
+    }
+    if (rowPressTarget == RowPressTarget::Data) {
+        const uint64_t bit = rng->random<uint64_t>(0, data_bits - 1);
+        s.data[bit / 8] ^= uint8_t(1) << (bit % 8);
+        return RowPressField::Data;
+    }
+
+    // one uniformly random bit of the victim row (data + metadata), as
+    // the real device would be disturbed; classify what it held
     const uint64_t total = data_bits + s.metadataBytes * 8;
     const uint64_t bit = rng->random<uint64_t>(0, total - 1);
     if (bit < data_bits) {

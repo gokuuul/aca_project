@@ -54,7 +54,8 @@ GiB = 1024 ** 3
 
 
 def _rowpress(intf, max_row_accesses, track_row_opens,
-              rowpress_enable=False, rowpress_scale=1.0):
+              rowpress_enable=False, rowpress_scale=1.0,
+              rowpress_target="all"):
     """Apply the read-disturbance knobs to one DRAM-cache interface."""
     if max_row_accesses:
         intf.max_accesses_per_row = max_row_accesses
@@ -63,6 +64,7 @@ def _rowpress(intf, max_row_accesses, track_row_opens,
     if rowpress_enable:
         intf.rowpress_enable = True
         intf.rowpress_threshold_scale = rowpress_scale
+        intf.rowpress_target = rowpress_target
     return intf
 MiB = 1024 ** 2
 
@@ -120,7 +122,8 @@ class DRAMCacheMemory(AbstractMemorySystem):
                  mem_ctrl_static_latency=DEFAULT_MEM_CTRL_STATIC_LATENCY,
                  diag_shadow=False, atomic_latency="",
                  max_row_accesses=0, track_row_opens=False,
-                 rowpress_enable=False, rowpress_scale=1.0):
+                 rowpress_enable=False, rowpress_scale=1.0,
+                 rowpress_target="all"):
         super().__init__()
         self._ctrl_latency = mem_ctrl_static_latency
         self._max_row_accesses = max_row_accesses
@@ -171,14 +174,14 @@ class DRAMCacheMemory(AbstractMemorySystem):
                     device_size=f"{chan_cache // 2}B",
                     in_addr_map=False, null=True),
                     max_row_accesses, track_row_opens,
-                    rowpress_enable, rowpress_scale),
+                    rowpress_enable, rowpress_scale, rowpress_target),
                 dram_2=_rowpress(HBM3_6400_1x32(
                     range=AddrRange(0, size=chan_cache, masks=[1 << 6],
                                     intlvMatch=1),
                     device_size=f"{chan_cache // 2}B",
                     in_addr_map=False, null=True),
                     max_row_accesses, track_row_opens,
-                    rowpress_enable, rowpress_scale),
+                    rowpress_enable, rowpress_scale, rowpress_target),
             )
             for _ in range(channels)
         ]
@@ -250,7 +253,8 @@ class NDCMemory(DRAMCacheMemory):
                  seed=1, eager_writes=False, diag_shadow=False,
                  replacement="paper", atomic_latency="",
                  max_row_accesses=0, track_row_opens=False,
-                 rowpress_enable=False, rowpress_scale=1.0):
+                 rowpress_enable=False, rowpress_scale=1.0,
+                 rowpress_target="all"):
         AbstractMemorySystem.__init__(self)
         self._ctrl_latency = mem_ctrl_static_latency
         self._size = _size(size)
@@ -281,7 +285,7 @@ class NDCMemory(DRAMCacheMemory):
                 **({} if replacement == "paper"
                    else {"ndc_diag_replacement": replacement}))
             _rowpress(_i, max_row_accesses, track_row_opens,
-                      rowpress_enable, rowpress_scale)
+                      rowpress_enable, rowpress_scale, rowpress_target)
             return _i
 
         self.managers = [
@@ -332,7 +336,8 @@ class AlloyMemory(DRAMCacheMemory):
                  mem_ctrl_static_latency=DEFAULT_MEM_CTRL_STATIC_LATENCY,
                  eager_writes=False, diag_shadow=False, atomic_latency="",
                  max_row_accesses=0, track_row_opens=False,
-                 rowpress_enable=False, rowpress_scale=1.0):
+                 rowpress_enable=False, rowpress_scale=1.0,
+                 rowpress_target="all"):
         AbstractMemorySystem.__init__(self)
         self._ctrl_latency = mem_ctrl_static_latency
         self._size = _size(size)
@@ -355,7 +360,7 @@ class AlloyMemory(DRAMCacheMemory):
                 device_size=f"{pc_cache}B",
                 alloy_local_bytes=f"{local_bytes}B",
                 alloy_tag_bits=tag_bits), max_row_accesses, track_row_opens,
-                             rowpress_enable, rowpress_scale)
+                             rowpress_enable, rowpress_scale, rowpress_target)
 
         self.managers = [
             AlloyManager(
