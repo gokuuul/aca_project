@@ -46,10 +46,12 @@
 #ifndef __DRAM_INTERFACE_HH__
 #define __DRAM_INTERFACE_HH__
 
+#include <memory>
 #include <unordered_map>
 
 #include "mem/drampower.hh"
 #include "mem/mem_interface.hh"
+#include "mem/row_press.hh"
 #include "params/DRAMInterface.hh"
 
 namespace gem5
@@ -623,6 +625,9 @@ class DRAMInterface : public MemInterface
         statistics::Scalar rowOpenTicks;
         statistics::Histogram rowOpenTime;
         statistics::Formula avgRowOpenTime;
+        // RowPress bit flips injected into victim rows, by field (R4)
+        statistics::Scalar rowPressFlips;
+        statistics::Vector rowPressFlipsByField;
         // Number of bytes transferred to/from DRAM
         statistics::Scalar dramBytesRead;
         statistics::Scalar dramBytesWritten;
@@ -691,6 +696,16 @@ class DRAMInterface : public MemInterface
     };
     const bool trackRowOpens;
     std::unordered_map<uint64_t, RowOpenStat> rowOpens;
+
+    /** RowPress flip model (R4, R5), shared between the NDC and Alloy
+     *  interfaces. A cache interface calls enableRowPress() in init() with
+     *  an injector that flips a bit of a victim row's real bytes; the base
+     *  then drives the model from every exact row close. Null (inert)
+     *  unless rowpress_enable is set. */
+    const bool rowPressEnable;
+    const double rowPressScale;
+    std::unique_ptr<RowPressModel> rpModel;
+    void enableRowPress(RowPressModel::Injector inject);
     uint8_t rowOpenBankGroup[256] = {0};   ///< bank -> its bank group
     static uint64_t rowKey(uint8_t bank, uint64_t row)
     { return (uint64_t(bank) << 40) | (row & ((uint64_t(1) << 40) - 1)); }

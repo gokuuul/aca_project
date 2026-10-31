@@ -107,8 +107,34 @@ AlloyDRAMInterface::init()
              pseudoChannel * map.pcBytes(),
              (pseudoChannel + 1) * map.pcBytes());
     st = std::make_unique<AlloyStore>(map, pseudoChannel);
+    // RowPress flip model (R4, R5): the SAME model as NDC, armed with an
+    // injector that flips a bit of a victim row's real TAD bytes
+    if (rowPressEnable) {
+        enableRowPress([this](unsigned bank, uint64_t row) {
+            return injectRowPressFlip(bank, row);
+        });
+    }
     inform("%s: Alloy pseudo-channel %d, %s", name(), pseudoChannel,
            map.describe());
+}
+
+RowPressField
+AlloyDRAMInterface::injectRowPressFlip(unsigned gem5_bank, uint64_t row)
+{
+    // one uniformly random bit of the victim row's 1 KiB of TAD bytes
+    // (tags interleaved with data); classify what it held via fieldOf
+    AlloyStore::RowStorage s = rowStorage(gem5_bank, row);
+    const uint64_t bit = rng->random<uint64_t>(0, s.size * 8 - 1);
+    s.bytes[bit / 8] ^= uint8_t(1) << (bit % 8);
+    int slot;
+    switch (map.fieldOf(bit, slot)) {
+      case AlloyField::TagLive:
+      case AlloyField::TagUnused: return RowPressField::Tag;
+      case AlloyField::Valid:     return RowPressField::Valid;
+      case AlloyField::Dirty:     return RowPressField::Dirty;
+      case AlloyField::Data:      return RowPressField::Data;
+      default:                    return RowPressField::Other;
+    }
 }
 
 void

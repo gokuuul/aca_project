@@ -329,6 +329,11 @@ DRAMInterface::prechargeBank(Rank& rank_ref, Bank& bank, Tick pre_tick,
         if (rs.opens.size() < 4096)
             rs.opens.emplace_back(open_ticks, bank.rowAccesses);
     }
+    // RowPress (R4): this aggressor row closing adds open-time-weighted
+    // disturbance to its neighbours; the model injects + counts any flip
+    if (rpModel)
+        rpModel->onRowClose(bank.bank, closing_row, open_ticks,
+                            bank.rowAccesses);
 
     Tick pre_done_at = pre_at + tRP;
 
@@ -362,6 +367,14 @@ DRAMInterface::prechargeBank(Rank& rank_ref, Bank& bank, Tick pre_tick,
     } else if (rank_ref.prechargeEvent.when() < pre_done_at) {
         reschedule(rank_ref.prechargeEvent, pre_done_at);
     }
+}
+
+void
+DRAMInterface::enableRowPress(RowPressModel::Injector inject)
+{
+    // called by a cache interface in init() when rowpress_enable is set
+    rpModel = std::make_unique<RowPressModel>(std::move(inject),
+                                              rowPressScale, tCK);
 }
 
 void
@@ -719,7 +732,9 @@ DRAMInterface::DRAMInterface(const DRAMInterfaceParams &_p)
       rdToWrDlySameBG(_p.tRTW + _p.tBURST_MAX),
       pageMgmt(_p.page_policy),
       maxAccessesPerRow(_p.max_accesses_per_row),
-      trackRowOpens(_p.track_row_opens),
+      trackRowOpens(_p.track_row_opens || _p.rowpress_enable),
+      rowPressEnable(_p.rowpress_enable),
+      rowPressScale(_p.rowpress_threshold_scale),
       timeStampOffset(0), activeRank(0),
       enableDRAMPowerdown(_p.enable_dram_powerdown),
       lastStatsResetTick(0),
@@ -1911,6 +1926,12 @@ void
 DRAMInterface::DRAMStats::preDumpStats()
 {
     statistics::Group::preDumpStats();
+    if (dram.rpModel) {
+        rowPressFlips = dram.rpModel->flips();
+        for (unsigned f = 0; f < unsigned(RowPressField::NUM); ++f)
+            rowPressFlipsByField[f] =
+                dram.rpModel->flipsOf(RowPressField(f));
+    }
     if (dram.trackRowOpens)
         dram.dumpRowOpens();
 }
@@ -1967,6 +1988,10 @@ DRAMInterface::DRAMStats::DRAMStats(DRAMInterface &_dram)
     ADD_STAT(avgRowOpenTime, statistics::units::Rate<
                  statistics::units::Tick, statistics::units::Count>::get(),
              "Average time a row stayed open"),
+    ADD_STAT(rowPressFlips, statistics::units::Count::get(),
+             "RowPress bit flips injected into victim rows"),
+    ADD_STAT(rowPressFlipsByField, statistics::units::Count::get(),
+             "RowPress bit flips, by the field the bit held"),
     ADD_STAT(dramBytesRead, statistics::units::Byte::get(),
             "Total bytes read"),
     ADD_STAT(dramBytesWritten, statistics::units::Byte::get(),
@@ -2019,6 +2044,13 @@ DRAMInterface::DRAMStats::regStats()
     // the histogram pick its own buckets
     rowOpenTime.init(16).flags(nozero);
     avgRowOpenTime.precision(1);
+
+    rowPressFlipsByField
+        .init(unsigned(RowPressField::NUM))
+        .flags(nozero);
+    for (unsigned f = 0; f < unsigned(RowPressField::NUM); ++f)
+        rowPressFlipsByField.subname(f,
+            rowPressFieldName(RowPressField(f)));
 
     peakBW.precision(2);
     busUtil.precision(2);

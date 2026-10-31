@@ -92,6 +92,10 @@ class NDCDRAMInterface : public DRAMInterface
     const NDCAddrMap &addrMap() const { return map; }
     unsigned vbEntries() const { return vbSize; }
 
+    /** RowPress injector (R4): flip one bit of a victim row's real
+     *  data/metadata bytes, return the field it held. */
+    RowPressField injectRowPressFlip(unsigned gem5_bank, uint64_t row);
+
     /** Cache response (CR pin) delay after the column command:
      *  CL - 1 tCK + compare delay (NDC_TASK Sec. 4.2, 7.3). */
     Tick crDelay() const { return tRL - tCK + compareDelay; }

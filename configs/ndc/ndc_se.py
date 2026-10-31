@@ -45,6 +45,11 @@ parser.add_argument("--track-row-opens", action="store_true",
 parser.add_argument("--dram-cache-size", default="1GiB",
                     help="1GiB = Table III; a smaller cache makes a "
                          "workload miss without a huge footprint")
+parser.add_argument("--rowpress-enable", action="store_true",
+                    help="inject calibrated RowPress bit flips (R4; off by "
+                         "default, byte-identical when off)")
+parser.add_argument("--rowpress-scale", type=float, default=1.0,
+                    help="scale HC_first (1.0 = measured HBM2 numbers)")
 parser.add_argument("binary")
 parser.add_argument("args", nargs=argparse.REMAINDER)
 args = parser.parse_args()
@@ -59,7 +64,9 @@ board = SimpleBoard(clk_freq=CPU_CLOCK, processor=processor,
                         args.memory, args.vb_entries, args.ndc_eager_writes,
                         cache_size=args.dram_cache_size,
                         max_row_accesses=args.max_row_accesses,
-                        track_row_opens=args.track_row_opens),
+                        track_row_opens=args.track_row_opens,
+                        rowpress_enable=args.rowpress_enable,
+                        rowpress_scale=args.rowpress_scale),
                     cache_hierarchy=NDCCacheHierarchy())
 board.set_se_binary_workload(
     BinaryResource(local_path=os.path.abspath(args.binary)),

@@ -50,6 +50,7 @@
 #include <memory>
 #include <vector>
 
+#include "base/random.hh"
 #include "base/statistics.hh"
 #include "mem/alloy_addr_map.hh"
 #include "mem/alloy_cmd.hh"
@@ -73,6 +74,10 @@ class AlloyDRAMInterface : public DRAMInterface
 
     AlloyStore &store() { return *st; }
     const AlloyAddrMap &addrMap() const { return map; }
+
+    /** RowPress injector (R4): flip one bit of a victim row's real TAD
+     *  bytes, return the field it held. */
+    RowPressField injectRowPressFlip(unsigned gem5_bank, uint64_t row);
 
     /** The stored bytes of a DRAM row, given as gem5 sees it at an ACT
      *  (its bank number, bank * bank_groups + bank group, and row) in this
@@ -114,6 +119,7 @@ class AlloyDRAMInterface : public DRAMInterface
                 bool row_hit);
 
     const AlloyAddrMap map;
+    Random::RandomPtr rng = Random::genRandom(1);
     /** Built in init(), once the pseudo-channel number is known. */
     std::unique_ptr<AlloyStore> st;
 

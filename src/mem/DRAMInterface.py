@@ -66,6 +66,16 @@ class DRAMInterface(MemInterface):
     track_row_opens = Param.Bool(
         False, "record per-row open times for a read-disturbance study"
     )
+    # the calibrated RowPress flip model (R4); a cache interface arms it in
+    # init(). Off => no flips, no behaviour change.
+    rowpress_enable = Param.Bool(
+        False, "inject calibrated RowPress bit flips into victim rows"
+    )
+    rowpress_threshold_scale = Param.Float(
+        1.0,
+        "multiply HC_first (1.0 = the measured HBM2 numbers; smaller => "
+        "flips with fewer activations, for short windows)",
+    )
 
     # default to 0 bank groups per rank, indicating bank group architecture
     # is not used

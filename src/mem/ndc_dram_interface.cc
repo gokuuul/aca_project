@@ -133,8 +133,42 @@ NDCDRAMInterface::init()
         map, pseudoChannel, vbSize,
         [this](unsigned n) { return rng->random<unsigned>(0, n - 1); });
     dev->setReplacement(replacement);
+    // RowPress flip model (R4, R5): arm the shared model with an injector
+    // that flips a bit of a victim row's real data/metadata bytes
+    if (rowPressEnable) {
+        enableRowPress([this](unsigned bank, uint64_t row) {
+            return injectRowPressFlip(bank, row);
+        });
+    }
     inform("%s: NDC pseudo-channel %d, %s", name(), pseudoChannel,
            map.describe());
+}
+
+RowPressField
+NDCDRAMInterface::injectRowPressFlip(unsigned gem5_bank, uint64_t row)
+{
+    // one uniformly random bit of the victim row (data + metadata), as
+    // the real device would be disturbed; classify what it held
+    NDCDevice::RowStorage s = rowStorage(gem5_bank, row);
+    const uint64_t data_bits = s.dataBytes * 8;
+    const uint64_t total = data_bits + s.metadataBytes * 8;
+    const uint64_t bit = rng->random<uint64_t>(0, total - 1);
+    if (bit < data_bits) {
+        s.data[bit / 8] ^= uint8_t(1) << (bit % 8);
+        return RowPressField::Data;
+    }
+    const uint64_t mb = bit - data_bits;
+    s.metadata[mb / 8] ^= uint8_t(1) << (mb % 8);
+    // metadata is METADATA_BYTES_PER_WAY per way: bytes 0-1 tag, byte 2
+    // holds V (bit 0) and D (bit 1), the rest unused (ndc_device.cc)
+    const unsigned byte_in_way = (mb / 8) % NDCDevice::METADATA_BYTES_PER_WAY;
+    if (byte_in_way < 2)
+        return RowPressField::Tag;
+    if (byte_in_way == 2) {
+        if (mb % 8 == 0) return RowPressField::Valid;
+        if (mb % 8 == 1) return RowPressField::Dirty;
+    }
+    return RowPressField::Other;
 }
 
 bool
