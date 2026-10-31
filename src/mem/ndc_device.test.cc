@@ -281,12 +281,12 @@ TEST(NDCDevice, RowStorageIsWhatDecisionsRead)
     f.dev.write(l, in, true, way);
     NDCDevice::RowStorage s = f.dev.rowStorage(l.bg, l.bank, l.row);
     EXPECT_EQ(s.dataBytes, 1024u);
-    EXPECT_EQ(s.metadataBytes, 16u * 4);
+    EXPECT_EQ(s.metadataBytes, 16u * NDCDevice::METADATA_BYTES_PER_WAY);
     EXPECT_EQ(s.data, f.dev.dataStore() + f.dev.dataOffset(l, 0));
     s.data[way * 64 + 5] ^= 0x10;                   // flip a data bit
     ASSERT_EQ(f.dev.read(l, out, way), NDCDevice::ReadResult::Hit);
     EXPECT_EQ(out[5], 0x10);
-    s.metadata[way * 4 + 0] ^= 0x01;                // flip a tag bit
+    s.metadata[way * NDCDevice::METADATA_BYTES_PER_WAY + 0] ^= 0x01;                // flip a tag bit
     EXPECT_EQ(f.dev.read(l, out, way), NDCDevice::ReadResult::Miss);
 }
 

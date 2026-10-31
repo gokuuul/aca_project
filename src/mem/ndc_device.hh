@@ -68,7 +68,7 @@ class NDCDevice
 {
   public:
     static constexpr unsigned LINE = 64;
-    static constexpr unsigned METADATA_BYTES_PER_WAY = 4;
+    static constexpr unsigned METADATA_BYTES_PER_WAY = 6;  // NDC paper: 6 B/way = 96 B/set
 
     /** pick(n) returns a uniformly random integer in [0, n). */
     using RandomPick = std::function<unsigned(unsigned)>;
