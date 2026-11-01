@@ -134,10 +134,20 @@ class RowPressModel
     static uint64_t key(unsigned bank, uint64_t row)
     { return (uint64_t(bank) << 40) | (row & ((uint64_t(1) << 40) - 1)); }
 
+    /** The Nth flip of a row triggers when its accumulated disturbance (in
+     *  units of HC_first) reaches HC_N / HC_first. Olgun DSN 2024, Fig. 11
+     *  (Rowstripe1): the 2nd/4th/8th/10th flips need 1.19/1.41/1.66/1.76x
+     *  HC_first (the rest interpolated); past the 10th we extrapolate with
+     *  the last slope. So later flips come far faster than the first -- the
+     *  linear "1x per flip" assumption would under-count them. */
+    static double flipThreshold(unsigned nth);
+
     const Injector inject;
     const double thresholdScale;
-    /** Per (bank, row) accumulated disturbance toward the next flip. */
-    std::unordered_map<uint64_t, double> disturb;
+    /** Per (bank, row): disturbance so far (HC_first units) and flips made,
+     *  reset when the row is itself activated. */
+    struct Victim { double acc = 0.0; unsigned flips = 0; };
+    std::unordered_map<uint64_t, Victim> disturb;
     uint64_t totalFlips = 0;
     uint64_t fieldFlips[unsigned(RowPressField::NUM)] = {0};
 };

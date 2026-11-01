@@ -51,6 +51,22 @@ const Anchor ANCHORS[] = {
 } // anonymous namespace
 
 double
+RowPressModel::flipThreshold(unsigned nth)
+{
+    // HC_N / HC_first for the first 10 flips (Olgun DSN 2024, Fig. 11,
+    // Rowstripe1; the 3rd/5th/6th/7th/9th linearly interpolated between the
+    // reported 1st/2nd/4th/8th/10th points)
+    static const double MULT[10] = {
+        1.00, 1.19, 1.30, 1.41, 1.47, 1.54, 1.60, 1.66, 1.71, 1.76};
+    const unsigned n = sizeof(MULT) / sizeof(MULT[0]);
+    if (nth < n)
+        return MULT[nth];
+    // past the 10th flip: no data; extrapolate with the last slope
+    const double slope = MULT[n - 1] - MULT[n - 2];
+    return MULT[n - 1] + slope * (nth - (n - 1));
+}
+
+double
 RowPressModel::hcFirst(Tick open_ticks)
 {
     // open_ticks are ps (gem5 Tick); the anchors are in ns
@@ -88,19 +104,21 @@ RowPressModel::onRowClose(unsigned bank, uint64_t row, Tick open_ticks,
     disturb.erase(key(bank, row));
 
     // each activation of this aggressor adds disturbance to its physically
-    // adjacent neighbours (row +/- 1, same bank), weighted by open time:
-    // w = 1 / (HC_first(tAggON) * scale), so the accumulator reaches 1.0
-    // after HC_first activations -- the calibrated first-flip threshold
+    // adjacent neighbours (row +/- 1, same bank), in units of HC_first:
+    // w = 1 / (HC_first(tAggON) * scale). The accumulator reaches 1.0 after
+    // HC_first activations (the first flip); the Nth flip triggers at
+    // HC_N/HC_first (flipThreshold), so later flips come faster, matching
+    // the measured curve.
     const double w = 1.0 / (hcFirst(open_ticks) * thresholdScale);
     const uint64_t victims[2] = {row ? row - 1 : row + 2, row + 1};
     for (uint64_t vrow : victims) {
         if (vrow == row)
             continue;
-        double &d = disturb[key(bank, vrow)];
-        d += w;
-        while (d >= 1.0) {
-            d -= 1.0;
+        Victim &v = disturb[key(bank, vrow)];
+        v.acc += w;
+        while (v.acc >= flipThreshold(v.flips)) {
             RowPressField f = inject(bank, vrow);
+            ++v.flips;
             ++totalFlips;
             ++fieldFlips[unsigned(f)];
         }
