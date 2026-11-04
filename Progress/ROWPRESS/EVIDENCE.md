@@ -37,6 +37,43 @@ This contrast is **measured from the simulation's timing** and does NOT
 depend on the HBM2 threshold at all — it is the cleanest evidence because
 no calibration assumption enters it.
 
+## 2b. Multi-bank parallel attack (the headline for the slides)
+
+Identical attack program for both caches: `rp_attack 384 multi 200 3 6 2`
+(mk_ref's multi-bank construction, ported into `rp_attack.c`). It presses
+3 aggressor rows in each of 3 bank-groups (9 aggressor pages/offsets) with a
+per-group filler cluster, `--max-row-accesses 100000`, timing CPU, flip
+model OFF. Same binary, same buffer, same reads — **only the cache's address
+mapping differs (R5)**. Both runs: simInsts 1 841 204, L2 misses 95 911.
+
+| | **NDC16** | **Alloy** |
+|---|---|---|
+| aggressor-candidate rows (>=100 acts) | **9** (tight) | **~47-49 per channel** (scattered) |
+| busiest row activations | **3226** (clean aggr ~2470) | **~1416-1437** |
+| clean aggressors (victims <50 acts) | **9**, ~2470 acts each | ~5, ~1000-1184 acts |
+| clean-aggressor mean open | **2201-2328 ns** | ~920-1535 ns |
+| max open (all) | ~3650 ns (full refresh gap) | ~3650 ns |
+| victim isolation | **clean** (row+/-1: 0-11 acts) | **contaminated** (row+/-1 up to 1416) |
+
+**Key result:** the SAME attack **concentrates on NDC but scatters on
+Alloy.** NDC packs 16 ways of a page into ONE row, so the 9 aggressor pages
+land in 9 rows, each hammered ~2470x and held open ~2.3 us — a strong,
+*clean* single-sided RowPress on each (each aggressor's own neighbours stay
+near zero). Alloy lays consecutive lines into consecutive rows, so the same
+reads spread over ~48 rows per channel, each pressed less (max ~1437 acts,
+~1 us open) and many with their row+/-1 neighbour *also* heavily activated
+(up to 1416) — the attack contaminates its own victims instead of isolating
+them.
+
+Consequence for a flip model calibrated to HBM2 (first flip ~1519 acts at a
+full 3.9 us open): under this attack **NDC drives 9 rows well past the flip
+count with long opens**, while **Alloy's strongest clean row (~1184 acts,
+~0.9 us) stays below it** — so NDC concentrates the disturbance where an
+attacker wants it, and Alloy dilutes it. (My NDC run reproduces mk_ref's
+`multi 200 3 6 2`: 9 rows, ~2448 acts, ~2267 ns mean open, no overshoot. The
+aggressors land on controller 1 here vs controller 3 there — same structure,
+different buffer base PA, a benign machine-dependent detail.)
+
 ## 3. Effect under a TUNED attack (neither is immune)
 
 Per-cache eviction set discovered on this machine (R3), 600 passes,

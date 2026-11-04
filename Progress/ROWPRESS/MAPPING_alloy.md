@@ -1,7 +1,7 @@
 # RowPress mapping discovery — alloy
 
 - cache size: 64MiB  (per pseudo-channel 8 MiB)
-- attack buffer base vaddr: 0x7ffff7bfe000
+- attack buffer base vaddr: 0x7ffff7e7e000
 - base physical frame: 0xbf (191)
 - frames contiguous (page i -> frame base+i): True
 - model vs device decode: MATCH (on 64 frames)

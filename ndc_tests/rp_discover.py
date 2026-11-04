@@ -124,6 +124,9 @@ def main():
                     help="buffer page index to use as the aggressor")
     ap.add_argument("--npages", type=int, default=384)
     ap.add_argument("--fillers", type=int, default=12)
+    ap.add_argument("--multi", type=int, default=0,
+                    help="multi-aggressor: pick N pages in distinct banks, "
+                         "each a pressed row (fair N-row comparison)")
     args = ap.parse_args()
 
     log = args.log or os.path.join(REPO, "ndc_runs", f"disc_{args.cache}.log")
@@ -175,8 +178,12 @@ def main():
               f"{'MATCH' if model_ok else f'{mism} MISMATCHES'} "
               f"(on {min(len(got),64)} frames)", ""]
 
-    agg = discover(model, args.cache, frames, base, args.aggr_page,
-                   args.npages, args.fillers, report)
+    if args.multi:
+        agg = discover_multi(model, args.cache, frames, args.multi,
+                             args.npages, report)
+    else:
+        agg = discover(model, args.cache, frames, base, args.aggr_page,
+                       args.npages, args.fillers, report)
 
     out = os.path.join(REPO, "Progress", "ROWPRESS",
                        f"MAPPING_{args.cache}.md")
@@ -268,6 +275,41 @@ def discover(model, cache, frames, base, aggr_page, npages, nf, report):
     offs = ",".join(str(o) for o in aoffs)
     fl = ",".join(str(p) for p in clean[:nf])
     return f"{aggr_page} {offs} {fl if fl else 'none'}"
+
+
+def discover_multi(model, cache, frames, n, npages, report):
+    """Pick N pages whose densest DRAM row lands in DISTINCT physical banks,
+    so each becomes its own long-open aggressor (a fair N-row attack on
+    either cache). They share L2 sets (same frame%8) so they self-evict."""
+    want_mod = frames[0] % 8 if 0 in frames else 0
+    chosen, banks_seen, offs0 = [], set(), None
+    for pidx in range(npages):
+        if pidx not in frames or frames[pidx] % 8 != want_mod:
+            continue
+        base_pa = frames[pidx] * PAGE
+        groups = {}
+        for o in range(0, PAGE, LINE):
+            key, rowno, _ = bank_of(model, cache, base_pa + o)
+            groups.setdefault((key, rowno), []).append(o)
+        (abank, _), aoffs = max(groups.items(), key=lambda kv: len(kv[1]))
+        if abank in banks_seen:
+            continue                       # keep banks distinct
+        banks_seen.add(abank)
+        chosen.append(pidx)
+        if offs0 is None:
+            offs0 = aoffs                  # use the first page's offsets
+        if len(chosen) >= n:
+            break
+    report += [f"## Multi-aggressor ({len(chosen)} pages, distinct banks)",
+               f"- pages: {chosen}",
+               f"- each page's densest row is in a different bank; they "
+               f"share L2 sets (frame%8 == {want_mod}) and self-evict",
+               f"- distinct banks: {len(banks_seen)}",
+               f"- offsets (page 0's densest row): {offs0}", ""]
+    # args: page0 as "aggressor", the rest as the page list; same offsets
+    offs = ",".join(str(o) for o in offs0)
+    pages = ",".join(str(p) for p in chosen[1:])
+    return f"{chosen[0]} {offs} {pages if pages else 'none'}"
 
 
 def _bytes(s):
