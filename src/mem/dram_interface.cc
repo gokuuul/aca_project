@@ -1921,6 +1921,16 @@ void
 DRAMInterface::DRAMStats::resetStats()
 {
     dram.lastStatsResetTick = curTick();
+    // Read-disturbance (RowPress) studies reset the per-row activation/open-time
+    // census at the start of the attack (via m5_reset_stats, after the workload's
+    // one-time cache-warming setup), so the end-of-run dump measures ONLY the
+    // attack phase -- matching how real RowPress characterization counts
+    // activations within the measurement window. Drop the setup-phase per-row
+    // state here; the in-flight open tick lives in each bank's actAt and is left
+    // alone (at most one row per bank spans the reset, a negligible one-time
+    // effect).
+    if (dram.trackRowOpens)
+        dram.rowOpens.clear();
 }
 
 void
