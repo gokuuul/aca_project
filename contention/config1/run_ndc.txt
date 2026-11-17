@@ -1,0 +1,27 @@
+# config1 / ndc -- attack-phase-only census (m5_reset_stats after setup),
+# STRICT parse: RowPress aggressor = acts>=1000 & mean open>=1000 ns;
+# victim-CLEAN = worst +/-1 neighbour acts <= 2 (reference bar).
+# command:
+#   command line: build/X86/gem5.opt --outdir=m5out/c1_ndc configs/ndc/ndc_se.py --memory ndc16 --cpu o3 --cores 1 --max-row-accesses 100000 --track-row-opens ndc_tests/rp_attack 512 mt 600 4 1 0 0 0 3
+
+controller               bg  bk  row   acts   open   maxO    v-    v+ worst   dose  st
+--------------------------------------------------------------------------------------
+loc_mem_ctrls3.dram       0   0    7   2331   3211   3633     0     0     0   1919  CLEAN
+loc_mem_ctrls2.dram       0   0    7   2332   3210   3699     0     0     0   1919  CLEAN
+loc_mem_ctrls0.dram       0  12    7   2331   3209   3691     1     0     1   1918  CLEAN
+loc_mem_ctrls2.dram       0  12    7   2331   3209   3695     0     0     0   1918  CLEAN
+loc_mem_ctrls1.dram       0   0    7   2331   3205   3694     0     0     0   1916  CLEAN
+loc_mem_ctrls2.dram       0   8    7   2334   3204   3697     5     0     5   1917  dirty
+loc_mem_ctrls0.dram       0   8    7   2332   3196   3687     1     0     1   1911  CLEAN
+loc_mem_ctrls3.dram       0   8    7   2331   3195   3632     1     0     1   1910  CLEAN
+loc_mem_ctrls0.dram       0   0    7   2331   3194   3691     1     0     1   1909  CLEAN
+loc_mem_ctrls1.dram       0   8    7   2338   3193   3686    12     0    12   1914  dirty
+loc_mem_ctrls3.dram       0  12    7   2339   3171   3630    10     0    10   1902  dirty
+loc_mem_ctrls1.dram       0  12    7   2781   2530   3684   608     0   608   1804  dirty
+
+RowPress aggressors (acts>=1000 & open>=1000ns): 12
+  acts >= 1519 (past HBM2 anchor): 12
+  victim-CLEAN (worst <= 2): 8   dirty: 4
+  mean open (all aggressors): 3144 ns (81% tREFI)   mean dose: 1905
+  total distinct rows activated (census detail): 53
+

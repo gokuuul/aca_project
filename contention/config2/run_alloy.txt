@@ -1,0 +1,50 @@
+# config2 / alloy -- attack-phase-only census (m5_reset_stats after setup),
+# STRICT parse: RowPress aggressor = acts>=1000 & mean open>=1000 ns;
+# victim-CLEAN = worst +/-1 neighbour acts <= 2 (reference bar).
+# command:
+#   command line: build/X86/gem5.opt --outdir=m5out/c2_alloy configs/ndc/ndc_se.py --memory alloy --cpu o3 --cores 5 --max-row-accesses 100000 --track-row-opens ndc_tests/rp_attack 512 mt 400 4 0 0 0 0 6
+
+controller               bg  bk  row   acts   open   maxO    v-    v+ worst   dose  st
+--------------------------------------------------------------------------------------
+loc_mem_ctrls2.dram_2     3   7   16   1203   1300   3564     0  1203  1203    401  dirty
+loc_mem_ctrls0.dram_2     0   8   16   1202   1299   3348     0  1204  1204    400  dirty
+loc_mem_ctrls3.dram_2     3   7   16   1203   1297   3417     0  1203  1203    400  dirty
+loc_mem_ctrls1.dram_2     0   8   16   1201   1297   3348     0  1203  1203    399  dirty
+loc_mem_ctrls3.dram_2     1   5   15   1201   1257   3564     0  1203  1203    387  dirty
+loc_mem_ctrls2.dram_2     1   5   15   1201   1256   3426     0  1203  1203    387  dirty
+loc_mem_ctrls1.dram_2     1  13   11   1202   1241   3470   401   801   801    382  dirty
+loc_mem_ctrls0.dram_2     1  13   11   1201   1238   3470   401   801   801    381  dirty
+loc_mem_ctrls2.dram_2     2  14   11   1201   1222   3555     0  1203  1203    376  dirty
+loc_mem_ctrls3.dram_2     2  14   11   1201   1220   3555     0  1203  1203    376  dirty
+loc_mem_ctrls1.dram_2     3  15   11   1203   1219   3555     0  1203  1203    376  dirty
+loc_mem_ctrls0.dram_2     3  15   11   1203   1218   3555     0  1203  1203    376  dirty
+loc_mem_ctrls0.dram_2     0   4   15   1202   1186   3625     0  1201  1201    366  dirty
+loc_mem_ctrls1.dram_2     0   4   15   1201   1185   3218     0  1202  1202    365  dirty
+loc_mem_ctrls2.dram_2     3   3   14   1201   1111   3278     0  1203  1203    342  dirty
+loc_mem_ctrls3.dram_2     3   3   14   1201   1111   3426     0  1203  1203    342  dirty
+loc_mem_ctrls0.dram_2     2   6   16   1202   1087   3348   802   400   802    335  dirty
+loc_mem_ctrls1.dram_2     2   6   16   1202   1087   3348   801   400   801    335  dirty
+loc_mem_ctrls2.dram       1   5   15   1603   1069   3601     0  1602  1602    439  dirty
+loc_mem_ctrls3.dram       1   5   15   1603   1068   3572     0  1602  1602    439  dirty
+loc_mem_ctrls1.dram       2   6   15   1602   1067   3572     0  1604  1604    438  dirty
+loc_mem_ctrls0.dram       2   6   15   1603   1066   3572     0  1603  1603    438  dirty
+loc_mem_ctrls3.dram_2     3  15   11   1202   1063   3116     0  1203  1203    328  dirty
+loc_mem_ctrls2.dram_2     3  15   11   1201   1062   3171     0  1202  1202    327  dirty
+loc_mem_ctrls3.dram       0   8   16   1604   1056   3278     0  1604  1604    434  dirty
+loc_mem_ctrls2.dram       0   8   16   1602   1053   3142     0  1604  1604    433  dirty
+loc_mem_ctrls3.dram       3  15   11   1603   1048   3633     0  1603  1603    431  dirty
+loc_mem_ctrls2.dram_2     0   8   16   1203   1048   3276     0  1203  1203    323  dirty
+loc_mem_ctrls3.dram_2     0   8   16   1203   1048   3133     0  1203  1203    323  dirty
+loc_mem_ctrls2.dram       3  15   11   1602   1047   3389     0  1603  1603    430  dirty
+loc_mem_ctrls1.dram_2     2   2   14   1203   1034   3056     0  1203  1203    319  dirty
+loc_mem_ctrls0.dram_2     2   2   14   1203   1032   3056     0  1201  1201    318  dirty
+loc_mem_ctrls2.dram       2   6   15   1602   1020   3208     0  1602  1602    419  dirty
+loc_mem_ctrls0.dram       2   2   14   1602   1019   3623   800   800   800    419  dirty
+loc_mem_ctrls3.dram       2   6   15   1602   1019   3142     0  1603  1603    419  dirty
+loc_mem_ctrls1.dram       2   2   14   1601   1016   3357   800   800   800    417  dirty
+
+RowPress aggressors (acts>=1000 & open>=1000ns): 36
+  acts >= 1519 (past HBM2 anchor): 12
+  victim-CLEAN (worst <= 2): 0   dirty: 36
+  mean open (all aggressors): 1130 ns (29% tREFI)   mean dose: 384
+  total distinct rows activated (census detail): 160

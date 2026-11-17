@@ -1,0 +1,29 @@
+# contention/config3/exchange2/run_ndc.txt
+# Config 3 (exchange2) contention run, census = attack phase only (m5_reset_stats after setup).
+# cmd: build/X86/gem5.opt --outdir=m5out/c3_ex_ndc configs/ndc/ndc_contend_se.py \
+#        --memory ndc16 --cpu o3 --max-row-accesses 100000 \
+#        --attacker-cores 1 --spec contention/config3/exchange2/procs.json \
+#        ndc_tests/rp_attack 512 mt 800 4 1 0 0 1 3
+# exit: NDC_CONTEND_DONE tick 12291094649: m5_exit instruction encountered
+# parse: ndc_tests/parse_contention.py m5out/c3_ex_ndc.log --acts 1000 --open 1000 --worst 2
+
+controller               bg  bk  row   acts   open   maxO    v-    v+ worst   dose  st
+--------------------------------------------------------------------------------------
+loc_mem_ctrls0.dram       2   6    7   3102   3194   3691     2     0     2   2540  CLEAN
+loc_mem_ctrls1.dram       2  10    6   3100   3194   3691     0     0     0   2539  CLEAN
+loc_mem_ctrls3.dram       2  10    6   3105   3193   3635     0     0     0   2542  CLEAN
+loc_mem_ctrls2.dram       2  10    6   3107   3189   3688     0     0     0   2541  CLEAN
+loc_mem_ctrls1.dram       2   6    7   3105   3188   3689     1     0     1   2538  CLEAN
+loc_mem_ctrls2.dram       2   2    7   3109   3185   3686     0     0     0   2539  CLEAN
+loc_mem_ctrls3.dram       2   2    7   3098   3185   3633     0     0     0   2530  CLEAN
+loc_mem_ctrls0.dram       2  10    6   3098   3183   3688     0     0     0   2528  CLEAN
+loc_mem_ctrls1.dram       2   2    7   3111   3182   3691     0     0     0   2538  CLEAN
+loc_mem_ctrls2.dram       2   6    7   3111   3182   3684     0     0     0   2538  CLEAN
+loc_mem_ctrls0.dram       2   2    7   3111   3174   3689     0     0     0   2532  CLEAN
+loc_mem_ctrls3.dram       2   6    7   3105   3166   3628     3     0     3   2521  dirty
+
+RowPress aggressors (acts>=1000 & open>=1000ns): 12
+  acts >= 1519 (past HBM2 anchor): 12
+  victim-CLEAN (worst <= 2): 11   dirty: 1
+  mean open (all aggressors): 3185 ns (82% tREFI)   mean dose: 2536
+  total distinct rows activated (census detail): 52

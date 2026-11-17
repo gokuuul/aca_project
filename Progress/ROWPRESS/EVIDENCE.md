@@ -74,6 +74,88 @@ attacker wants it, and Alloy dilutes it. (My NDC run reproduces mk_ref's
 aggressors land on controller 1 here vs controller 3 there — same structure,
 different buffer base PA, a benign machine-dependent detail.)
 
+## 2c. Multi-core / out-of-order attack (contention study, configs 1 & 2)
+
+The multi-core companion to §2b, on the **out-of-order CPU** with the reference
+`mt` attack (one pthread worker per DRAM channel), ported into `rp_attack.c`. Same
+binary/passes/reads on both caches; only `--memory ndc16|alloy` differs (R5).
+Full write-up: `contention/` (README + config1/config2 ANALYSIS + run.txt), parsed
+by `contention/parse_contention.py`.
+
+**Census = attack phase only.** The attacker calls `m5_reset_stats` after its
+one-time 512-page setup, before the hammer loop; gem5's `DRAMStats::resetStats()`
+clears the per-row census, so the end-of-run dump measures **only the attack** —
+the real-scenario RowPress window (a flip accrues from activations inside the
+attack's refresh windows; the setup reads happen too early to contribute). Parse:
+RowPress aggressor = acts ≥ 1000 & mean open ≥ 1000 ns; CLEAN = worst ±1 ≤ 2.
+
+**Config 1 — single-core baseline, 12 rows** (`mt 600 4 1 0 0 0 3`, `--cores 1`):
+
+| | NDC16 | Alloy |
+|---|---|---|
+| aggressors past HBM2 1519 | **12/12** (acts ~2331) | **0/11** (acts 1064–1450) |
+| mean open | **3144 ns (81% tREFI)** | 1059 ns (27% tREFI) |
+| mean dose | **1905** | 327 |
+| **victim-CLEAN (worst ≤ 2)** | **8/12** | 11/11 but below threshold |
+
+**Config 2 — multi-core, 24 rows** (`mt 400 4 0 0 0 0 6`, `--cores 5`), the headline:
+
+| | NDC16 | Alloy |
+|---|---|---|
+| aggressors past HBM2 1519 | **24/24** (acts ~3318, 2.2× 1519) | 12/36 |
+| mean open | **2479 ns (64% tREFI)** | 1130 ns (29% tREFI) |
+| mean dose | **2226** | 384 |
+| **victim-CLEAN among the 24** | **21/24** | **0** |
+| worst victim on a pressed row | 6414 (bank-6 filler, not an aggressor) | 1603 (≈ its own aggressor) |
+
+**Key result:** multi-core parallelism lets the attacker press **24 NDC rows at
+once, every one past the flip count, 21 with isolated victims**, while the
+identical attack on Alloy scatters, holds open only ~29% of tREFI, rarely crosses
+1519, and when it does hammers its own ±1 neighbour as hard as the aggressor
+(**0 clean**). NDC concentrates the disturbance at scale; Alloy dilutes **and**
+smears it. These NDC numbers reproduce the reference team's single-core 8/12 and
+multi-core ~22–23/24.
+
+### Configs 3 & 4 — with benign SPEC CPU2017 co-runners (contention)
+
+SPEC CPU2017 is now built here, so the attack runs next to real benign programs
+sharing the DRAM cache. 1 attacker core (`single=1`, 12 rows) + benign SPEC; the
+attacker `m5_exit`s when done, so the dump is the contention snapshot. Same
+binary/passes on both caches; only `--memory` differs (R5). Full write-ups:
+`contention/config3/ANALYSIS.md`, `contention/config4/ANALYSIS.md`.
+
+**Methodology fix (contiguous frames).** The attack assumes `channel = page % 4`
+over a contiguous buffer, but gem5 SE allocates heap memory lazily per page-fault,
+so a benign co-runner's faults interleave and collapse the press onto a subset of
+channels. The attacker buffer now lives in `.bss`, which gem5 maps contiguously at
+`initState` (before simulation) — the contiguity a real huge-page attacker
+arranges. With that fix the attack spreads across 4 channels under contention.
+
+| config (benign) | NDC past 1519 | NDC mean open | NDC clean | Alloy past 1519 | Alloy mean open | Alloy dose |
+|---|---|---|---|---|---|---|
+| **3 — exchange2** (1 benign) | **12/12** | **3185 ns (82%)** | 11/12 | 5/27 | 1601 ns (41%) | 468 |
+| **3 — namd** (1 benign) | **12/12** | **3138 ns (80%)** | 11/12 | 4/23 | 1767 ns (45%) | 501 |
+| **4 — 3 benign** (ex+namd+nab) | **12/12** | **2874 ns (74%)** | 11/12 | 2/26 | 1681 ns (43%) | 470 |
+| **5 — multi-core + 1 benign** (24 rows) | **24/24** | **2711 ns (70%)** | 23/24 | 11/40 | 1096 ns (28%) | 368 |
+
+(Configs 3–4 dose ~2500; config 5 dose 2310 over 24 rows; Alloy dose ~370–500, ~5–6× lower.
+Config 5 NDC uses the long-open ≥2000 ns cut to isolate the 24 true RowPress
+aggressors from ~4 short-open filler rows — our own extension, 1 benign, 6 cores.)
+
+**Key result:** the attack **survives benign contention on NDC** — all 12
+aggressors stay past the flip count at 74–82% of tREFI with isolated victims, even
+with three benign cores fighting for the cache (config 4 only drops NDC's open
+fraction from ~82% to ~74%). The identical attack on **Alloy stays diluted**: it
+scatters over 23–27 rows, holds open only ~41–45% of tREFI, and 2–5 rows at most
+cross 1519. NDC concentrates the disturbance; Alloy dilutes it — the same
+relationship as the attacker-alone configs, now shown under a realistic co-runner.
+NDC's config-3/4 numbers reproduce the reference (exchange2 ~84%, namd ~82%, 3-benign
+~73% tREFI); the Alloy comparison is this sub-project's contribution. **Config 5**
+(our own extension: the multi-core 24-row attacker + 1 benign, 6 cores) ≈ config 2 —
+NDC presses 24/24 past 1519 at ~70% tREFI with 23/24 clean, Alloy 2/40 clean — so a
+benign co-runner barely dents even the parallel attack. Full write-up:
+`contention/config5/ANALYSIS.md`.
+
 ## 3. Effect under a TUNED attack (neither is immune)
 
 Per-cache eviction set discovered on this machine (R3), 600 passes,

@@ -1,0 +1,23 @@
+[
+  {
+    "name": "exchange2_r",
+    "binary": "/home/gokul/Downloads/ACA/Project/spec2017/gem5out/benchspec/CPU/548.exchange2_r/run/run_base_refrate_gem5static.0000/exchange2_r_base.gem5static",
+    "args": ["6"],
+    "cwd": "/home/gokul/Downloads/ACA/Project/spec2017/gem5out/benchspec/CPU/548.exchange2_r/run/run_base_refrate_gem5static.0000",
+    "stdin": null
+  },
+  {
+    "name": "namd_r",
+    "binary": "/home/gokul/Downloads/ACA/Project/spec2017/gem5out/benchspec/CPU/508.namd_r/run/run_base_refrate_gem5static.0000/namd_r_base.gem5static",
+    "args": ["--input", "apoa1.input", "--output", "apoa1.ref.output", "--iterations", "65"],
+    "cwd": "/home/gokul/Downloads/ACA/Project/spec2017/gem5out/benchspec/CPU/508.namd_r/run/run_base_refrate_gem5static.0000",
+    "stdin": null
+  },
+  {
+    "name": "nab_r",
+    "binary": "/home/gokul/Downloads/ACA/Project/spec2017/gem5out/benchspec/CPU/544.nab_r/run/run_base_refrate_gem5static.0000/nab_r_base.gem5static",
+    "args": ["1am0", "1122214447", "122"],
+    "cwd": "/home/gokul/Downloads/ACA/Project/spec2017/gem5out/benchspec/CPU/544.nab_r/run/run_base_refrate_gem5static.0000",
+    "stdin": null
+  }
+]

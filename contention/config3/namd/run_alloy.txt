@@ -1,0 +1,40 @@
+# contention/config3/namd/run_alloy.txt
+# Config 3 (namd) contention run, census = attack phase only (m5_reset_stats after setup).
+# cmd: build/X86/gem5.opt --outdir=m5out/c3_namd_alloy configs/ndc/ndc_contend_se.py \
+#        --memory alloy --cpu o3 --max-row-accesses 100000 \
+#        --attacker-cores 1 --spec contention/config3/namd/procs.json \
+#        ndc_tests/rp_attack 512 mt 800 4 1 0 0 1 3
+# exit: NDC_CONTEND_DONE tick 7552330363: m5_exit instruction encountered
+# parse: ndc_tests/parse_contention.py m5out/c3_namd_alloy.log --acts 1000 --open 1000 --worst 2
+
+controller               bg  bk  row   acts   open   maxO    v-    v+ worst   dose  st
+--------------------------------------------------------------------------------------
+loc_mem_ctrls1.dram       0  12   14   1043   2210   3656     0     0     0    591  CLEAN
+loc_mem_ctrls2.dram       1  13   14   1028   2178   3650     0     0     0    574  CLEAN
+loc_mem_ctrls1.dram       1  13   14   1041   2172   3652     0     0     0    580  CLEAN
+loc_mem_ctrls3.dram       0  12   14   1053   2166   3660     0     0     0    585  CLEAN
+loc_mem_ctrls0.dram       0  12   14   1019   2160   3654     0     0     0    564  CLEAN
+loc_mem_ctrls2.dram       0  12   14   1031   2156   3656     0     0     0    570  CLEAN
+loc_mem_ctrls3.dram       1  13   14   1053   2141   3659     0     0     0    578  CLEAN
+loc_mem_ctrls1.dram       2   6   11   1009   2136   3637     0     0     0    553  CLEAN
+loc_mem_ctrls0.dram       1  13   14   1000   2131   3657     0     0     0    546  CLEAN
+loc_mem_ctrls1.dram       1   5   11   1018   2115   3656     0     0     0    552  CLEAN
+loc_mem_ctrls0.dram       2   6   11   1007   2110   3649     0     0     0    545  CLEAN
+loc_mem_ctrls2.dram       1   5   11   1021   2103   3646     0     0     0    551  CLEAN
+loc_mem_ctrls2.dram       2   6   11   1007   2101   3639     0     0     0    542  CLEAN
+loc_mem_ctrls3.dram       2   6   11   1005   2091   3652     0     0     0    539  CLEAN
+loc_mem_ctrls0.dram       1   5   11   1003   2069   3658     0     0     0    532  CLEAN
+loc_mem_ctrls1.dram_2     1  13   15   1065   1202   3649   488     0   488    328  dirty
+loc_mem_ctrls3.dram_2     0   0   17   1478   1089   3656     0     0     0    413  CLEAN
+loc_mem_ctrls0.dram       2   2   18   1143   1076   3647  1148     0  1148    315  dirty
+loc_mem_ctrls3.dram_2     1   1   17   1522   1070   3656     0     0     0    418  CLEAN
+loc_mem_ctrls1.dram       2   2   18   1100   1059   3652  1135     0  1135    299  dirty
+loc_mem_ctrls0.dram_2     1   1   17   1566   1053   3647     0     0     0    423  CLEAN
+loc_mem_ctrls0.dram_2     0   0   17   1595   1038   3648     0     0     0    425  CLEAN
+loc_mem_ctrls3.dram       1   1   17   1879   1017   3655     0     0     0    490  CLEAN
+
+RowPress aggressors (acts>=1000 & open>=1000ns): 23
+  acts >= 1519 (past HBM2 anchor): 4
+  victim-CLEAN (worst <= 2): 20   dirty: 3
+  mean open (all aggressors): 1767 ns (45% tREFI)   mean dose: 501
+  total distinct rows activated (census detail): 160

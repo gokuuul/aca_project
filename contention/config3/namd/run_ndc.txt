@@ -1,0 +1,29 @@
+# contention/config3/namd/run_ndc.txt
+# Config 3 (namd) contention run, census = attack phase only (m5_reset_stats after setup).
+# cmd: build/X86/gem5.opt --outdir=m5out/c3_namd_ndc configs/ndc/ndc_contend_se.py \
+#        --memory ndc16 --cpu o3 --max-row-accesses 100000 \
+#        --attacker-cores 1 --spec contention/config3/namd/procs.json \
+#        ndc_tests/rp_attack 512 mt 800 4 1 0 0 1 3
+# exit: NDC_CONTEND_DONE tick 12305180901: m5_exit instruction encountered
+# parse: ndc_tests/parse_contention.py m5out/c3_namd_ndc.log --acts 1000 --open 1000 --worst 2
+
+controller               bg  bk  row   acts   open   maxO    v-    v+ worst   dose  st
+--------------------------------------------------------------------------------------
+loc_mem_ctrls3.dram       2  10    6   3138   3155   3652     0     0     0   2539  CLEAN
+loc_mem_ctrls0.dram       2   6    7   3140   3150   3692     1     0     1   2536  CLEAN
+loc_mem_ctrls1.dram       2   6    7   3137   3149   3687     1     0     1   2533  CLEAN
+loc_mem_ctrls2.dram       2   2    7   3145   3142   3684     0     0     0   2534  CLEAN
+loc_mem_ctrls1.dram       2   2    7   3146   3141   3689     0     0     0   2534  CLEAN
+loc_mem_ctrls0.dram       2  10    6   3134   3139   3686     0     0     0   2522  CLEAN
+loc_mem_ctrls2.dram       2   6    7   3151   3136   3682     0     0     0   2534  CLEAN
+loc_mem_ctrls2.dram       2  10    6   3155   3133   3686     0     0     0   2535  CLEAN
+loc_mem_ctrls0.dram       2   2    7   3141   3133   3688     0     0     0   2523  CLEAN
+loc_mem_ctrls1.dram       2  10    6   3158   3130   3691     0     0     0   2534  CLEAN
+loc_mem_ctrls3.dram       2   2    7   3144   3127   3630     0     0     0   2521  CLEAN
+loc_mem_ctrls3.dram       2   6    7   3140   3124   3626     3     0     3   2515  dirty
+
+RowPress aggressors (acts>=1000 & open>=1000ns): 12
+  acts >= 1519 (past HBM2 anchor): 12
+  victim-CLEAN (worst <= 2): 11   dirty: 1
+  mean open (all aggressors): 3138 ns (80% tREFI)   mean dose: 2530
+  total distinct rows activated (census detail): 52
