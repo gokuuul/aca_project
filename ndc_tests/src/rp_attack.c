@@ -28,6 +28,17 @@
  *       allocation makes it deterministic. order=2 (asymmetric fillers) is
  *       the strongest no-overshoot config: `multi <passes> 3 6 2` -> 9 rows.
  *
+ *   rp_attack <npages> mt <passes> [threads 1-4] [single 0|1] [swap_ch1]
+ *             [aggsh] [exit_when_done 0|1] [aggpc 1-12] [fpc 6-12]
+ *       MULTI-CORE, one-core-per-CHANNEL RowPress (mk_ref's `mt` mode): one
+ *       pthread worker per DRAM channel (channel = page % 4) presses that
+ *       channel's aggressor rows in parallel. single=1 is the single-core
+ *       overshoot baseline (run --cores 1); single=0 runs `threads` workers
+ *       (run --cores >= threads+1). aggpc rows/channel: 3 -> 12 (config 1),
+ *       6 -> 24 (config 2 capacity headline). The with-SPEC contention configs
+ *       (3-5) add benign co-runners via configs/ndc/ndc_contend_se.py and set
+ *       exit_when_done=1. See contention/README.md.
+ *
  * The buffer layout is identical in every mode, so the page indices from a
  * discover run are valid for the matching attack run. Reads go through a
  * volatile pointer so -O2 cannot hoist the loop-invariant loads.
@@ -36,10 +47,25 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <pthread.h>           /* multi-core (mt mode): one worker per channel */
 
 #define PAGE   4096
 #define NLINES 16
 #define STRIDE 256
+#define MT_STRIDE 256          /* 16 lines of one page -> the 16 ways of 1 row */
+#define NFILL  12
+
+/* Attack buffer in .bss, not the heap. gem5 SE allocates a binary's bss
+ * contiguously at initState (loader::MemoryImage::writeSegment -> memsetBlob
+ * over the whole region, before simulation begins), so the page->channel/bank
+ * math (channel = page % 4, contiguous frames) holds even when a benign
+ * co-runner shares the SE physical-frame pool. A runtime aligned_alloc faults
+ * lazily DURING execution; its page faults then interleave with the co-runner's,
+ * scrambling the physical layout and collapsing the attack onto a subset of
+ * channels (seen in the contention configs 3-5). MT_MAXPAGES covers mt (needs
+ * 512) and multi (needs 384); larger requests fall back to the heap. */
+#define MT_MAXPAGES 1024
+static unsigned char attack_buf[MT_MAXPAGES * PAGE] __attribute__((aligned(PAGE)));
 
 static int
 parse_list(char *s, int *out, int max)
@@ -50,6 +76,210 @@ parse_list(char *s, int *out, int max)
     for (char *t = strtok(s, ","); t && n < max; t = strtok(NULL, ","))
         out[n++] = atoi(t);
     return n;
+}
+
+/* m5 "exit now" magic op (x86 0x0F 0x04 + func 0x21). Used only by the SPEC
+ * contention configs (arg exit_when_done=1): in SE mode the first process to
+ * exit ends the sim, so the attacker calls this the instant its hammer
+ * finishes -- while the SPEC co-runners are still running -- and the end-of-run
+ * NDC dump captures that contention snapshot. For the attacker-alone configs
+ * (1 and 2) exit_when_done=0 and the sim ends when main() returns. No libm5
+ * link needed. */
+static inline void
+m5_exit_inline(void)
+{
+    __asm__ volatile(".byte 0x0F,0x04,0x21,0x00" : : "D"(0UL) : "memory");
+}
+
+/* m5 "reset stats" magic op (x86 0x0F 0x04 + func 0x40; args ns_delay=0,
+ * ns_period=0 in rdi/rsi). Called once after the clean-read setup pass, before
+ * the hammer loop, so the end-of-run per-row census counts ONLY the attack
+ * (hammer) phase -- not the one-time setup. This is the real-scenario RowPress
+ * measurement: a bit flip accumulates from activations within the attack's
+ * refresh windows, and the setup's cache-warming reads (many tREFI earlier)
+ * cannot contribute. In this tree gem5's DRAMStats::resetStats() clears the
+ * rowOpens map on this op; the end-of-run dump then shows attack-phase victims
+ * (~0 on a clean aggressor). */
+static inline void
+m5_reset_stats_inline(void)
+{
+    __asm__ volatile(".byte 0x0F,0x04,0x40,0x00"
+                     : : "D"(0UL), "S"(0UL) : "memory");
+}
+
+/* One worker thread per DRAM channel (channel = page % 4). Each worker hammers
+ * its OWN 3 aggressor rows + its filler cluster over the shared buffer, using
+ * only its own disjoint pages (no coherence clobber). A start barrier makes all
+ * channels press together; each keeps a private sink (no false sharing). */
+typedef struct {
+    volatile unsigned char *vbuf;   /* shared buffer base                    */
+    int ag[12];                     /* this channel's aggressor pages        */
+    int fl[48];                     /* this channel's filler pages           */
+    int ag_off[12];                 /* per-aggressor column offset (0 or 128) */
+    int fl_off[48];                 /* per-filler column offset               */
+    int nag;                        /* # aggressors this channel             */
+    int nfil;                       /* # fillers this channel                */
+    long passes;
+    pthread_barrier_t *bar;         /* start barrier (all workers)           */
+    uint64_t sink;                  /* per-thread result (local)             */
+} mt_arg_t;
+
+static void *
+mt_worker(void *p)
+{
+    mt_arg_t *a = (mt_arg_t *)p;
+    volatile unsigned char *vbuf = a->vbuf;
+    pthread_barrier_wait(a->bar);                 /* all channels start together */
+    volatile uint64_t s = 0;
+    for (long pass = 0; pass < a->passes; pass++)
+        for (int k = 0; k < NLINES; k++) {
+            for (int i = 0; i < a->nag; i++)      /* hammer this channel's rows */
+                s += vbuf[(size_t)a->ag[i] * PAGE + a->ag_off[i]
+                          + (size_t)k * MT_STRIDE];
+            for (int j = 0; j < a->nfil; j++)     /* evict them back to the cache */
+                s += vbuf[(size_t)a->fl[j] * PAGE + a->fl_off[j]
+                          + (size_t)k * MT_STRIDE];
+        }
+    a->sink = s;
+    return NULL;
+}
+
+/*
+ * MULTI-CORE, one-core-per-CHANNEL RowPress (mk_ref's `mt` mode, ported here).
+ *
+ *   rp_attack <npages> mt <passes> [threads 1-4] [single 0|1] [swap_ch1]
+ *             [aggsh] [exit_when_done 0|1] [aggpc 1-12] [fpc 6-12]
+ *
+ * threads = one worker per DRAM channel (channel = page % 4). single=1 runs ONE
+ * thread that hammers every channel's rows in a single loop -- the long round
+ * trip reopens each row late (OVERSHOOT), so it is the single-core baseline
+ * (run with --cores 1). single=0 spawns `threads` pthread workers that press
+ * all channels in parallel (run with --cores >= threads+1). aggpc = aggressor
+ * rows per channel: 3 -> 12 rows (config 1 baseline), 6 -> 24 rows (config 2,
+ * the capacity headline). The channel/bank-group geometry is the NDC address
+ * map (page % 4 = channel; PA bit 7 = offset 0 vs 128; page bit 2 = frame
+ * mod 8) verified by rp_discover; on Alloy the same reads land by set=line mod S
+ * instead, so the identical attack scatters -- that contrast is the point.
+ *
+ * SETUP is a CLEAN read of every page (NOT a write): it keeps SE frames
+ * contiguous (so the page->channel/bank math holds) and leaves no line owned by
+ * core 0, so a worker on another core can drive its own row out to the cache.
+ */
+static int
+run_mt(volatile unsigned char *vbuf, char *buf, long npages, long passes,
+       int threads, int single, int swap_ch1, int aggsh, int exit_when_done,
+       int aggpc, int fpc)
+{
+    if (threads < 1) threads = 1;
+    if (threads > 4) threads = 4;
+    if (aggpc < 1) aggpc = 1;
+    if (aggpc > 12) aggpc = 12;
+    if (fpc < 6) fpc = 6;
+    if (fpc > 12) fpc = 12;
+
+    /* slots 0-2 pages {0,16,24} off 0; 3-5 {4,20,28} off 0; 6-8 {0,16,24}
+     * off 128; 9-11 {4,20,28} off 128 -- the four bank-groups of PC0. */
+    static const int AGG_base[12] = {0, 16, 24,  4, 20, 28,  0, 16, 24,  4, 20, 28};
+    static const int AGG_off[12]  = {0,  0,  0,  0,  0,  0, 128,128,128, 128,128,128};
+    static const int FC_base[4]   = {8, 12,  8, 12};   /* one filler cluster/group */
+    static const int FC_off[4]    = {0,  0, 128, 128};
+    int ncluster = (aggpc + 2) / 3;                    /* clusters as slots fill */
+    int fil_per_chan = ncluster * fpc;
+    int AG_page[12 * 4], AG_ofs[12 * 4], FL_page[48 * 4], FL_ofs[48 * 4];
+    int NA = 0, NF = 0;
+    for (int g = 0; g < threads; g++) {                /* g = channel index */
+        for (int i = 0; i < aggpc; i++) {
+            AG_page[NA] = AGG_base[i] + aggsh + g;
+            AG_ofs[NA]  = AGG_off[i];
+            NA++;
+        }
+        for (int c = 0; c < ncluster; c++)
+            for (int j = 0; j < fpc; j++) {
+                FL_page[NF] = FC_base[c] + 32 * j + g;
+                FL_ofs[NF]  = FC_off[c];
+                NF++;
+            }
+    }
+    if (swap_ch1 > 0 && aggpc == 3 && NA > 3) AG_page[3] = swap_ch1;
+
+    volatile uint64_t s = 0;                           /* clean-fault setup pass */
+    for (long pg = 0; pg < npages; pg++)
+        s += vbuf[(size_t)pg * PAGE];
+
+    for (int a = 0; a < NA; a++)
+        printf("VADDR aggr[%d] page%d off%d (channel %d) = %p\n",
+               a, AG_page[a], AG_ofs[a], AG_page[a] % 4,
+               (void *)&buf[(size_t)AG_page[a] * PAGE + AG_ofs[a]]);
+    printf("rp_attack mt threads=%d aggressors=%d fillers=%d passes=%ld "
+           "single=%d aggpc=%d fpc=%d\n", threads, NA, NF, passes, single,
+           aggpc, fpc);
+
+    /* Zero the per-row census after the one-time setup so the end-of-run dump
+     * measures ONLY the attack (hammer) phase -- the real-scenario RowPress
+     * measurement window. Victim rows then read ~0 on a clean aggressor. */
+    m5_reset_stats_inline();
+
+    if (single) {
+        /* single-core baseline: one loop over ALL channels' rows -> long round
+         * trip -> rows reopen late (overshoot). Same layout + same total reads
+         * as the multi-core run; only the core count differs. */
+        volatile uint64_t sg = 0;
+        for (long pass = 0; pass < passes; pass++)
+            for (int k = 0; k < NLINES; k++) {
+                for (int a = 0; a < NA; a++)
+                    sg += vbuf[(size_t)AG_page[a] * PAGE + AG_ofs[a]
+                               + (size_t)k * MT_STRIDE];
+                for (int f = 0; f < NF; f++)
+                    sg += vbuf[(size_t)FL_page[f] * PAGE + FL_ofs[f]
+                               + (size_t)k * MT_STRIDE];
+            }
+        printf("rp_attack mt BASELINE single-core passes=%ld aggressors=%d "
+               "fillers=%d sink=%llu\n", passes, NA, NF,
+               (unsigned long long)(s + sg));
+        if (exit_when_done) { fflush(stdout); m5_exit_inline(); }
+        return 0;
+    }
+
+    /* multi-core: all `threads` channels are worker threads; main only did the
+     * setup pass and now coordinates + joins. Needs --cores >= threads+1 (main
+     * holds a context while blocked on join), else clone -> EAGAIN. */
+    mt_arg_t arg[4];
+    pthread_barrier_t bar;
+    pthread_barrier_init(&bar, NULL, (unsigned)threads);
+    for (int g = 0; g < threads; g++) {
+        for (int i = 0; i < aggpc; i++) {
+            arg[g].ag[i]     = AG_page[g * aggpc + i];
+            arg[g].ag_off[i] = AG_ofs[g * aggpc + i];
+        }
+        for (int j = 0; j < fil_per_chan; j++) {
+            arg[g].fl[j]     = FL_page[g * fil_per_chan + j];
+            arg[g].fl_off[j] = FL_ofs[g * fil_per_chan + j];
+        }
+        arg[g].nag = aggpc;
+        arg[g].nfil = fil_per_chan;
+        arg[g].vbuf = vbuf;
+        arg[g].passes = passes;
+        arg[g].bar = &bar;
+        arg[g].sink = 0;
+    }
+    pthread_t tid[4];
+    for (int g = 0; g < threads; g++) {
+        int rc = pthread_create(&tid[g], NULL, mt_worker, &arg[g]);
+        if (rc != 0) {
+            printf("mt: pthread_create channel %d FAILED rc=%d -- need "
+                   "--cores >= %d (threads+1; main holds a context)\n",
+                   g, rc, threads + 1);
+            return 1;
+        }
+    }
+    for (int g = 0; g < threads; g++) pthread_join(tid[g], NULL);
+    pthread_barrier_destroy(&bar);
+    uint64_t total = s;
+    for (int g = 0; g < threads; g++) total += arg[g].sink;
+    printf("rp_attack mt DONE passes=%ld threads=%d aggressors=%d sink=%llu\n",
+           passes, threads, NA, (unsigned long long)total);
+    if (exit_when_done) { fflush(stdout); m5_exit_inline(); }
+    return 0;
 }
 
 /*
@@ -154,15 +384,28 @@ main(int argc, char **argv)
     if (argc < 3) {
         fprintf(stderr, "usage: %s <npages> discover | %s <npages> attack "
                 "<aggr_page> <offs> <fillers|none> <passes> | %s <npages> "
-                "multi <passes> [groups 1-4] [fillers 6-11] [order 0|1|2]\n",
-                argv[0], argv[0], argv[0]);
+                "multi <passes> [groups 1-4] [fillers 6-11] [order 0|1|2] | "
+                "%s <npages> mt <passes> [threads 1-4] [single 0|1] [swap_ch1] "
+                "[aggsh] [exit_when_done 0|1] [aggpc 1-12] [fpc 6-12]\n",
+                argv[0], argv[0], argv[0], argv[0]);
         return 1;
     }
     long npages = atol(argv[1]);
     const char *mode = argv[2];
 
-    char *buf = aligned_alloc(PAGE, (size_t)npages * PAGE);
-    if (!buf) { fprintf(stderr, "alloc failed\n"); return 1; }
+    /* Prefer the static .bss buffer (contiguous frames, co-runner-safe) when
+     * the request fits; fall back to the heap otherwise (frames may be
+     * non-contiguous under a co-runner -- fine for single-process runs). */
+    char *buf;
+    if (npages <= MT_MAXPAGES) {
+        buf = (char *)attack_buf;
+    } else {
+        buf = aligned_alloc(PAGE, (size_t)npages * PAGE);
+        if (!buf) { fprintf(stderr, "alloc failed\n"); return 1; }
+        fprintf(stderr, "warning: npages %ld > MT_MAXPAGES %d; using heap buffer"
+                " (frames may be non-contiguous under a co-runner)\n",
+                npages, MT_MAXPAGES);
+    }
     volatile unsigned char *vbuf = (volatile unsigned char *)buf;
 
     /* multi has its own victim-isolated setup (it must NOT dirty the victim
@@ -178,6 +421,27 @@ main(int argc, char **argv)
         }
         printf("VADDR buf=%p\n", (void *)buf);
         return run_multi(vbuf, buf, npages, passes, groups, fillers, order);
+    }
+
+    /* mt also does its own clean-read setup (it must NOT dirty any page, so a
+     * worker on another core can drive its row to the cache), so handle it here
+     * too, before the generic dirty-every-page touch loop below. */
+    if (!strcmp(mode, "mt")) {
+        long passes   = argc > 3  ? atol(argv[3])  : 600;
+        int threads   = argc > 4  ? atoi(argv[4])  : 4;
+        int single    = argc > 5  ? atoi(argv[5])  : 0;
+        int swap_ch1  = argc > 6  ? atoi(argv[6])  : 0;
+        int aggsh     = argc > 7  ? atoi(argv[7])  : 0;
+        int exit_done = argc > 8  ? atoi(argv[8])  : 0;
+        int aggpc     = argc > 9  ? atoi(argv[9])  : 3;
+        int fpc       = argc > 10 ? atoi(argv[10]) : 10;
+        if (npages < 512) {
+            fprintf(stderr, "mt needs npages >= 512 (got %ld)\n", npages);
+            return 1;
+        }
+        printf("VADDR buf=%p\n", (void *)buf);
+        return run_mt(vbuf, buf, npages, passes, threads, single, swap_ch1,
+                      aggsh, exit_done, aggpc, fpc);
     }
 
     /* touch every page in order so SE assigns contiguous frames (the
