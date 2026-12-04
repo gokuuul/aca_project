@@ -1,0 +1,11 @@
+[
+ {
+  "name": "leela_r",
+  "binary": "/home/gokul/Downloads/ACA/Project/spec2017/gem5out/benchspec/CPU/541.leela_r/run/run_base_refrate_gem5static.0000/leela_r_base.gem5static",
+  "args": [
+   "ref.sgf"
+  ],
+  "cwd": "/home/gokul/Downloads/ACA/Project/spec2017/gem5out/benchspec/CPU/541.leela_r/run/run_base_refrate_gem5static.0000",
+  "stdin": null
+ }
+]

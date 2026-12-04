@@ -1,0 +1,1 @@
+build/X86/gem5.opt --outdir=<cell>/m5out configs/ndc/ndc_se.py --memory alloy --cpu o3 --cores 5 --max-row-accesses 100000 --track-row-opens ndc_tests/rp_attack 384 alnmt 14000 4 0 0 <offsets>

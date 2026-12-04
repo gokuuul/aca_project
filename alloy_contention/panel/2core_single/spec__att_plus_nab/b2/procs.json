@@ -1,0 +1,13 @@
+[
+ {
+  "name": "nab_r",
+  "binary": "/home/gokul/Downloads/ACA/Project/spec2017/gem5out/benchspec/CPU/544.nab_r/run/run_base_refrate_gem5static.0000/nab_r_base.gem5static",
+  "args": [
+   "1am0",
+   "1122214447",
+   "122"
+  ],
+  "cwd": "/home/gokul/Downloads/ACA/Project/spec2017/gem5out/benchspec/CPU/544.nab_r/run/run_base_refrate_gem5static.0000",
+  "stdin": null
+ }
+]

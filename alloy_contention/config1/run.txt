@@ -1,0 +1,214 @@
+Global frequency set at 1000000000000 ticks per second
+warn: No dot file generated. Please install pydot to generate the dot file and pdf.
+src/base/statistics.hh:279: warn: One of the stats is a legacy stat. Legacy stat is a stat that does not belong to any statistics::Group. Legacy stat is deprecated.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:32] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:8] into equal-sized buckets. Rounding up.
+src/mem/alloy_dram_interface.cc:117: info: board.memory.loc_mem_ctrls0.dram: Alloy pseudo-channel 0, Alloy: 14 TADs x 72 B per 1024 B row, 262144 rows (8192 per bank), 3670016 sets, tag 2 live / 2 stored bits, 3 x 32 B bursts per TAD
+src/mem/alloy_dram_interface.cc:117: info: board.memory.loc_mem_ctrls0.dram_2: Alloy pseudo-channel 1, Alloy: 14 TADs x 72 B per 1024 B row, 262144 rows (8192 per bank), 3670016 sets, tag 2 live / 2 stored bits, 3 x 32 B bursts per TAD
+src/mem/alloy_dram_interface.cc:117: info: board.memory.loc_mem_ctrls1.dram: Alloy pseudo-channel 0, Alloy: 14 TADs x 72 B per 1024 B row, 262144 rows (8192 per bank), 3670016 sets, tag 2 live / 2 stored bits, 3 x 32 B bursts per TAD
+src/mem/alloy_dram_interface.cc:117: info: board.memory.loc_mem_ctrls1.dram_2: Alloy pseudo-channel 1, Alloy: 14 TADs x 72 B per 1024 B row, 262144 rows (8192 per bank), 3670016 sets, tag 2 live / 2 stored bits, 3 x 32 B bursts per TAD
+src/mem/alloy_dram_interface.cc:117: info: board.memory.loc_mem_ctrls2.dram: Alloy pseudo-channel 0, Alloy: 14 TADs x 72 B per 1024 B row, 262144 rows (8192 per bank), 3670016 sets, tag 2 live / 2 stored bits, 3 x 32 B bursts per TAD
+src/mem/alloy_dram_interface.cc:117: info: board.memory.loc_mem_ctrls2.dram_2: Alloy pseudo-channel 1, Alloy: 14 TADs x 72 B per 1024 B row, 262144 rows (8192 per bank), 3670016 sets, tag 2 live / 2 stored bits, 3 x 32 B bursts per TAD
+src/mem/alloy_dram_interface.cc:117: info: board.memory.loc_mem_ctrls3.dram: Alloy pseudo-channel 0, Alloy: 14 TADs x 72 B per 1024 B row, 262144 rows (8192 per bank), 3670016 sets, tag 2 live / 2 stored bits, 3 x 32 B bursts per TAD
+src/mem/alloy_dram_interface.cc:117: info: board.memory.loc_mem_ctrls3.dram_2: Alloy pseudo-channel 1, Alloy: 14 TADs x 72 B per 1024 B row, 262144 rows (8192 per bank), 3670016 sets, tag 2 live / 2 stored bits, 3 x 32 B bursts per TAD
+src/base/remote_gdb.cc:418: warn: Sockets disabled, not accepting gdb connections
+gem5 Simulator System.  https://www.gem5.org
+gem5 is copyrighted software; use the --copyright option for details.
+
+gem5 version 25.1.0.1
+gem5 compiled Nov  5 2026 21:15:11
+gem5 started Nov 25 2026 21:43:51
+gem5 executing on CS26mtech12004, pid 1382219
+command line: ./build/X86/gem5.opt --outdir=alloy_contention/config1/m5out configs/ndc/ndc_se.py --memory alloy --cpu o3 --cores 1 --max-row-accesses 100000 --track-row-opens ndc_tests/rp_attack 512 mt 600 4 1 0 0
+
+info: Standard input is not a terminal, disabling listeners.
+src/sim/syscall_emul.cc:86: warn: ignoring syscall set_robust_list(...)
+src/sim/syscall_emul.cc:86: warn: ignoring syscall rseq(...)
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/syscall_emul.hh:1127: warn: readlink() called on '/proc/self/exe' may yield unexpected results in various settings.
+      Returning '/home/gokul/Downloads/ACA/Project/NDC_code/ndc_tests/rp_attack'
+src/sim/syscall_emul.cc:86: warn: ignoring syscall mprotect(...)
+VADDR buf=0x4d4000
+VADDR aggr[0] page0 off0 (channel 0) = 0x4d4000
+VADDR aggr[1] page16 off0 (channel 0) = 0x4e4000
+VADDR aggr[2] page24 off0 (channel 0) = 0x4ec000
+VADDR aggr[3] page1 off0 (channel 1) = 0x4d5000
+VADDR aggr[4] page17 off0 (channel 1) = 0x4e5000
+VADDR aggr[5] page25 off0 (channel 1) = 0x4ed000
+VADDR aggr[6] page2 off0 (channel 2) = 0x4d6000
+VADDR aggr[7] page18 off0 (channel 2) = 0x4e6000
+VADDR aggr[8] page26 off0 (channel 2) = 0x4ee000
+VADDR aggr[9] page3 off0 (channel 3) = 0x4d7000
+VADDR aggr[10] page19 off0 (channel 3) = 0x4e7000
+VADDR aggr[11] page27 off0 (channel 3) = 0x4ef000
+rp_attack mt threads=4 aggressors=12 fillers=40 passes=600 single=1 aggpc=3 fpc=10
+rp_attack mt BASELINE single-core passes=600 aggressors=12 fillers=40 sink=0
+src/mem/dram_interface.cc:399: info: board.memory.loc_mem_ctrls0.dram: 48 rows activated, busiest got 2269 activations; 36 rows with >= 100 activations (aggressor candidates); tREFI = 3900 ns
+src/mem/dram_interface.cc:415: info:   bank 12 bg 0 row 14: acts 751, mean open 2148 ns, max open 3654 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 6 bg 2 row 11: acts 759, mean open 2127 ns, max open 3657 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 13 bg 1 row 14: acts 753, mean open 2125 ns, max open 3648 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 5 bg 1 row 11: acts 745, mean open 2116 ns, max open 3656 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 11 bg 3 row 14: acts 329, mean open 1828 ns, max open 3652 ns, max reads/open 3 | victim acts row-1 968 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 2 bg 2 row 18: acts 831, mean open 1096 ns, max open 3645 ns, max reads/open 6 | victim acts row-1 843 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 1 bg 1 row 17: acts 1560, mean open 963 ns, max open 3659 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 0 bg 0 row 17: acts 1581, mean open 950 ns, max open 3650 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 9 bg 1 row 13: acts 963, mean open 828 ns, max open 3655 ns, max reads/open 6 | victim acts row-1 317 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 14 bg 2 row 15: acts 1296, mean open 823 ns, max open 3641 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 15 bg 3 row 15: acts 1328, mean open 815 ns, max open 3644 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 9 bg 1 row 7: acts 1316, mean open 742 ns, max open 3625 ns, max reads/open 9 | victim acts row-1 0 row+1 599
+src/mem/dram_interface.cc:415: info:   bank 8 bg 0 row 12: acts 1308, mean open 738 ns, max open 3650 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 7 bg 3 row 12: acts 1310, mean open 722 ns, max open 3649 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 10 bg 2 row 13: acts 1290, mean open 703 ns, max open 3650 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 10 bg 2 row 7: acts 1680, mean open 695 ns, max open 3625 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 11 bg 3 row 13: acts 968, mean open 684 ns, max open 3625 ns, max reads/open 9 | victim acts row-1 0 row+1 329
+src/mem/dram_interface.cc:415: info:   bank 4 bg 0 row 18: acts 1757, mean open 676 ns, max open 3625 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 3 bg 3 row 18: acts 1758, mean open 674 ns, max open 3651 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 7 bg 3 row 8: acts 1699, mean open 644 ns, max open 3625 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:399: info: board.memory.loc_mem_ctrls0.dram_2: 40 rows activated, busiest got 1715 activations; 32 rows with >= 100 activations (aggressor candidates); tREFI = 3900 ns
+src/mem/dram_interface.cc:415: info:   bank 4 bg 0 row 11: acts 671, mean open 2092 ns, max open 3657 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 12 bg 0 row 14: acts 657, mean open 2070 ns, max open 3650 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 11 bg 3 row 14: acts 649, mean open 2054 ns, max open 3657 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 5 bg 1 row 11: acts 680, mean open 2011 ns, max open 3652 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 6 bg 2 row 12: acts 311, mean open 1851 ns, max open 3652 ns, max reads/open 3 | victim acts row-1 586 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 13 bg 1 row 15: acts 741, mean open 1131 ns, max open 3623 ns, max reads/open 6 | victim acts row-1 345 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 0 bg 0 row 17: acts 1210, mean open 1034 ns, max open 3642 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 1 bg 1 row 17: acts 1194, mean open 1030 ns, max open 3643 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 15 bg 3 row 15: acts 1004, mean open 981 ns, max open 3649 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 6 bg 2 row 8: acts 599, mean open 977 ns, max open 3650 ns, max reads/open 3 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 14 bg 2 row 15: acts 1028, mean open 969 ns, max open 3643 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 7 bg 3 row 12: acts 987, mean open 850 ns, max open 3646 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 10 bg 2 row 13: acts 1014, mean open 829 ns, max open 3623 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 2 bg 2 row 18: acts 1295, mean open 827 ns, max open 3638 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 9 bg 1 row 13: acts 992, mean open 821 ns, max open 3648 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 8 bg 0 row 12: acts 982, mean open 812 ns, max open 3626 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 3 bg 3 row 18: acts 1316, mean open 804 ns, max open 3653 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 9 bg 1 row 7: acts 1330, mean open 701 ns, max open 3625 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 8 bg 0 row 8: acts 1347, mean open 686 ns, max open 3625 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 10 bg 2 row 7: acts 1345, mean open 676 ns, max open 3625 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:399: info: board.memory.loc_mem_ctrls1.dram: 46 rows activated, busiest got 2315 activations; 36 rows with >= 100 activations (aggressor candidates); tREFI = 3900 ns
+src/mem/dram_interface.cc:415: info:   bank 12 bg 0 row 14: acts 775, mean open 2230 ns, max open 3653 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 13 bg 1 row 14: acts 766, mean open 2177 ns, max open 3657 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 5 bg 1 row 11: acts 762, mean open 2153 ns, max open 3655 ns, max reads/open 15 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 6 bg 2 row 11: acts 759, mean open 2144 ns, max open 3649 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 11 bg 3 row 14: acts 471, mean open 1809 ns, max open 3623 ns, max reads/open 3 | victim acts row-1 990 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 2 bg 2 row 18: acts 806, mean open 1102 ns, max open 3656 ns, max reads/open 3 | victim acts row-1 819 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 0 bg 0 row 17: acts 1540, mean open 901 ns, max open 3650 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 1 bg 1 row 17: acts 1621, mean open 871 ns, max open 3655 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 14 bg 2 row 15: acts 1519, mean open 830 ns, max open 3651 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 15 bg 3 row 15: acts 1528, mean open 825 ns, max open 3655 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 9 bg 1 row 13: acts 1027, mean open 754 ns, max open 3642 ns, max reads/open 6 | victim acts row-1 317 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 9 bg 1 row 7: acts 1376, mean open 733 ns, max open 3651 ns, max reads/open 9 | victim acts row-1 0 row+1 601
+src/mem/dram_interface.cc:415: info:   bank 10 bg 2 row 7: acts 1700, mean open 727 ns, max open 3625 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 7 bg 3 row 12: acts 1291, mean open 712 ns, max open 3659 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 8 bg 0 row 12: acts 1303, mean open 691 ns, max open 3647 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 8 bg 0 row 8: acts 1686, mean open 690 ns, max open 3625 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 7 bg 3 row 8: acts 1676, mean open 688 ns, max open 3625 ns, max reads/open 12 | victim acts row-1 5 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 10 bg 2 row 13: acts 1283, mean open 653 ns, max open 3637 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 3 bg 3 row 18: acts 1707, mean open 653 ns, max open 3632 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 4 bg 0 row 18: acts 1699, mean open 646 ns, max open 3653 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:399: info: board.memory.loc_mem_ctrls1.dram_2: 39 rows activated, busiest got 1761 activations; 32 rows with >= 100 activations (aggressor candidates); tREFI = 3900 ns
+src/mem/dram_interface.cc:415: info:   bank 12 bg 0 row 14: acts 683, mean open 2093 ns, max open 3659 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 11 bg 3 row 14: acts 681, mean open 2073 ns, max open 3652 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 4 bg 0 row 11: acts 677, mean open 2030 ns, max open 3658 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 5 bg 1 row 11: acts 667, mean open 2026 ns, max open 3658 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 6 bg 2 row 12: acts 324, mean open 1822 ns, max open 3656 ns, max reads/open 3 | victim acts row-1 546 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 13 bg 1 row 15: acts 783, mean open 1234 ns, max open 3650 ns, max reads/open 6 | victim acts row-1 368 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 6 bg 2 row 8: acts 600, mean open 1011 ns, max open 3625 ns, max reads/open 3 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 1 bg 1 row 17: acts 1182, mean open 1002 ns, max open 3659 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 0 bg 0 row 17: acts 1198, mean open 999 ns, max open 3653 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 15 bg 3 row 15: acts 1181, mean open 981 ns, max open 3642 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 14 bg 2 row 15: acts 1153, mean open 975 ns, max open 3638 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 8 bg 0 row 12: acts 992, mean open 820 ns, max open 3633 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 7 bg 3 row 12: acts 976, mean open 806 ns, max open 3656 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 9 bg 1 row 13: acts 951, mean open 790 ns, max open 3655 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 10 bg 2 row 7: acts 1326, mean open 784 ns, max open 3625 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 9 bg 1 row 7: acts 1313, mean open 778 ns, max open 3625 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 10 bg 2 row 13: acts 964, mean open 765 ns, max open 3637 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 7 bg 3 row 8: acts 1329, mean open 728 ns, max open 3625 ns, max reads/open 9 | victim acts row-1 1 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 3 bg 3 row 18: acts 1315, mean open 710 ns, max open 3623 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 8 bg 0 row 8: acts 1332, mean open 701 ns, max open 3625 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:399: info: board.memory.loc_mem_ctrls2.dram: 40 rows activated, busiest got 2218 activations; 36 rows with >= 100 activations (aggressor candidates); tREFI = 3900 ns
+src/mem/dram_interface.cc:415: info:   bank 12 bg 0 row 14: acts 770, mean open 2172 ns, max open 3648 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 13 bg 1 row 14: acts 779, mean open 2156 ns, max open 3658 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 5 bg 1 row 11: acts 756, mean open 2132 ns, max open 3652 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 6 bg 2 row 11: acts 743, mean open 2131 ns, max open 3625 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 11 bg 3 row 14: acts 342, mean open 1830 ns, max open 3631 ns, max reads/open 3 | victim acts row-1 1023 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 2 bg 2 row 18: acts 766, mean open 1084 ns, max open 3651 ns, max reads/open 6 | victim acts row-1 875 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 0 bg 0 row 17: acts 1651, mean open 910 ns, max open 3652 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 1 bg 1 row 17: acts 1567, mean open 906 ns, max open 3632 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 14 bg 2 row 15: acts 1448, mean open 820 ns, max open 3646 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 15 bg 3 row 15: acts 1467, mean open 820 ns, max open 3657 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 9 bg 1 row 7: acts 1343, mean open 812 ns, max open 3650 ns, max reads/open 9 | victim acts row-1 0 row+1 601
+src/mem/dram_interface.cc:415: info:   bank 8 bg 0 row 8: acts 1669, mean open 751 ns, max open 3655 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 7 bg 3 row 8: acts 1673, mean open 744 ns, max open 3625 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 10 bg 2 row 7: acts 1752, mean open 732 ns, max open 3625 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 9 bg 1 row 13: acts 990, mean open 706 ns, max open 3632 ns, max reads/open 6 | victim acts row-1 327 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 7 bg 3 row 12: acts 1291, mean open 648 ns, max open 3642 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 8 bg 0 row 12: acts 1291, mean open 636 ns, max open 3655 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 11 bg 3 row 7: acts 1362, mean open 604 ns, max open 3549 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 10 bg 2 row 13: acts 1375, mean open 583 ns, max open 3629 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 3 bg 3 row 18: acts 1680, mean open 565 ns, max open 3642 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:399: info: board.memory.loc_mem_ctrls2.dram_2: 43 rows activated, busiest got 1684 activations; 32 rows with >= 100 activations (aggressor candidates); tREFI = 3900 ns
+src/mem/dram_interface.cc:415: info:   bank 12 bg 0 row 14: acts 686, mean open 2046 ns, max open 3646 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 11 bg 3 row 14: acts 688, mean open 2042 ns, max open 3646 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 4 bg 0 row 11: acts 665, mean open 2037 ns, max open 3625 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 5 bg 1 row 11: acts 663, mean open 2009 ns, max open 3647 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 6 bg 2 row 12: acts 341, mean open 1808 ns, max open 3639 ns, max reads/open 3 | victim acts row-1 563 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 13 bg 1 row 15: acts 706, mean open 1166 ns, max open 3622 ns, max reads/open 6 | victim acts row-1 363 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 1 bg 1 row 17: acts 1202, mean open 1008 ns, max open 3623 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 6 bg 2 row 8: acts 601, mean open 976 ns, max open 3625 ns, max reads/open 3 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 0 bg 0 row 17: acts 1231, mean open 971 ns, max open 3655 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 14 bg 2 row 15: acts 1104, mean open 959 ns, max open 3623 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 15 bg 3 row 15: acts 1104, mean open 932 ns, max open 3655 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 7 bg 3 row 8: acts 1312, mean open 808 ns, max open 3625 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 10 bg 2 row 7: acts 1353, mean open 787 ns, max open 3657 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 8 bg 0 row 8: acts 1316, mean open 786 ns, max open 3625 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 9 bg 1 row 7: acts 1355, mean open 784 ns, max open 3647 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 8 bg 0 row 12: acts 961, mean open 765 ns, max open 3657 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 7 bg 3 row 12: acts 958, mean open 756 ns, max open 3638 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 9 bg 1 row 13: acts 1004, mean open 744 ns, max open 3625 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 10 bg 2 row 13: acts 1012, mean open 742 ns, max open 3623 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 3 bg 3 row 18: acts 1321, mean open 710 ns, max open 3638 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:399: info: board.memory.loc_mem_ctrls3.dram: 50 rows activated, busiest got 2155 activations; 36 rows with >= 100 activations (aggressor candidates); tREFI = 3900 ns
+src/mem/dram_interface.cc:415: info:   bank 13 bg 1 row 14: acts 796, mean open 2178 ns, max open 3646 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 12 bg 0 row 14: acts 779, mean open 2169 ns, max open 3654 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 6 bg 2 row 11: acts 745, mean open 2116 ns, max open 3625 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 5 bg 1 row 11: acts 751, mean open 2086 ns, max open 3642 ns, max reads/open 15 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 11 bg 3 row 14: acts 380, mean open 1834 ns, max open 3644 ns, max reads/open 3 | victim acts row-1 1044 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 0 bg 0 row 17: acts 1374, mean open 1033 ns, max open 3656 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 1 bg 1 row 17: acts 1433, mean open 994 ns, max open 3649 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 2 bg 2 row 18: acts 717, mean open 992 ns, max open 3636 ns, max reads/open 3 | victim acts row-1 723 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 14 bg 2 row 15: acts 1517, mean open 880 ns, max open 3625 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 9 bg 1 row 7: acts 1327, mean open 851 ns, max open 3656 ns, max reads/open 9 | victim acts row-1 0 row+1 601
+src/mem/dram_interface.cc:415: info:   bank 15 bg 3 row 15: acts 1520, mean open 848 ns, max open 3640 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 7 bg 3 row 8: acts 1663, mean open 818 ns, max open 3649 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 10 bg 2 row 7: acts 1722, mean open 801 ns, max open 3631 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 8 bg 0 row 8: acts 1671, mean open 795 ns, max open 3644 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 9 bg 1 row 13: acts 976, mean open 726 ns, max open 3652 ns, max reads/open 6 | victim acts row-1 316 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 11 bg 3 row 7: acts 1365, mean open 648 ns, max open 3625 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 8 bg 0 row 12: acts 1288, mean open 596 ns, max open 3624 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 7 bg 3 row 12: acts 1265, mean open 577 ns, max open 3639 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 10 bg 2 row 13: acts 1350, mean open 550 ns, max open 3625 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 4 bg 0 row 18: acts 1537, mean open 535 ns, max open 3637 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:399: info: board.memory.loc_mem_ctrls3.dram_2: 38 rows activated, busiest got 1624 activations; 32 rows with >= 100 activations (aggressor candidates); tREFI = 3900 ns
+src/mem/dram_interface.cc:415: info:   bank 12 bg 0 row 14: acts 704, mean open 2081 ns, max open 3649 ns, max reads/open 15 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 11 bg 3 row 14: acts 718, mean open 2081 ns, max open 3659 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 5 bg 1 row 11: acts 659, mean open 2006 ns, max open 3651 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 4 bg 0 row 11: acts 638, mean open 1997 ns, max open 3653 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 6 bg 2 row 12: acts 317, mean open 1833 ns, max open 3651 ns, max reads/open 3 | victim acts row-1 543 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 13 bg 1 row 15: acts 749, mean open 1290 ns, max open 3657 ns, max reads/open 6 | victim acts row-1 394 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 0 bg 0 row 17: acts 1124, mean open 1111 ns, max open 3651 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 1 bg 1 row 17: acts 1139, mean open 1078 ns, max open 3625 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 15 bg 3 row 15: acts 1078, mean open 1026 ns, max open 3648 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 6 bg 2 row 8: acts 601, mean open 1018 ns, max open 3651 ns, max reads/open 3 | victim acts row-1 1 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 14 bg 2 row 15: acts 1080, mean open 998 ns, max open 3645 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 9 bg 1 row 7: acts 1319, mean open 866 ns, max open 3659 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 10 bg 2 row 7: acts 1337, mean open 845 ns, max open 3640 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 7 bg 3 row 8: acts 1323, mean open 839 ns, max open 3640 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 8 bg 0 row 8: acts 1320, mean open 834 ns, max open 3625 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 7 bg 3 row 12: acts 971, mean open 736 ns, max open 3639 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 8 bg 0 row 12: acts 970, mean open 728 ns, max open 3626 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 9 bg 1 row 13: acts 986, mean open 718 ns, max open 3637 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 10 bg 2 row 13: acts 1002, mean open 700 ns, max open 3623 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 2 bg 2 row 18: acts 1106, mean open 692 ns, max open 3654 ns, max reads/open 6 | victim acts row-1 0 row+1 0
+SIM_TICKS 5732142402

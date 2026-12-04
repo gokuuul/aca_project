@@ -1,0 +1,22 @@
+[
+ {
+  "name": "x264_r",
+  "binary": "/home/gokul/Downloads/ACA/Project/spec2017/gem5out/benchspec/CPU/525.x264_r/run/run_base_refrate_gem5static.0000/x264_r_base.gem5static",
+  "args": [
+   "--pass",
+   "1",
+   "--stats",
+   "x264_stats.log",
+   "--bitrate",
+   "1000",
+   "--frames",
+   "1000",
+   "-o",
+   "BuckBunny_New.264",
+   "BuckBunny.yuv",
+   "1280x720"
+  ],
+  "cwd": "/home/gokul/Downloads/ACA/Project/spec2017/gem5out/benchspec/CPU/525.x264_r/run/run_base_refrate_gem5static.0000",
+  "stdin": null
+ }
+]

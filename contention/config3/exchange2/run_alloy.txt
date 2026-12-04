@@ -1,44 +1,40 @@
 # contention/config3/exchange2/run_alloy.txt
-# Config 3 (exchange2) contention run, census = attack phase only (m5_reset_stats after setup).
-# cmd: build/X86/gem5.opt --outdir=m5out/c3_ex_alloy configs/ndc/ndc_contend_se.py \
-#        --memory alloy --cpu o3 --max-row-accesses 100000 \
+# Config 3 (contention) 1 attacker + 1 benign (exchange2), dual-core.
+# cmd: build/X86/gem5.opt --outdir=alloy_contention/config3_exchange2/m5out configs/ndc/ndc_contend_se.py \
+#        --memory alloy --cpu o3 --max-row-accesses 100000 --track-row-opens \
 #        --attacker-cores 1 --spec contention/config3/exchange2/procs.json \
-#        ndc_tests/rp_attack 512 mt 800 4 1 0 0 1 3
-# exit: NDC_CONTEND_DONE tick 7572861911: m5_exit instruction encountered
-# parse: ndc_tests/parse_contention.py m5out/c3_ex_alloy.log --acts 1000 --open 1000 --worst 2
+#        ndc_tests/rp_attack 512 mt 800 4 1 0 0 1
+# exit: NDC_CONTEND_DONE tick 7526526643: m5_exit instruction encountered
+# parse: ndc_tests/parse_contention.py <log> --acts 1000 --open 1000 --worst 2
+# REFRESHED 2026-11-26: reference-matched passes (config2 & config5 now mt 2000, were mt 400).
+#   Full raw log + gem5 stats kept in alloy_contention/. Flip injection OFF (exposure study, matches NDC methodology).
 
 controller               bg  bk  row   acts   open   maxO    v-    v+ worst   dose  st
 --------------------------------------------------------------------------------------
-loc_mem_ctrls1.dram       0  12   14   1043   2193   3656     0     0     0    586  CLEAN
-loc_mem_ctrls3.dram       1  13   14   1050   2173   3632     0     0     0    585  CLEAN
-loc_mem_ctrls1.dram       1  13   14   1046   2170   3656     0     0     0    582  CLEAN
-loc_mem_ctrls1.dram       1   5   11   1010   2169   3654     0     0     0    562  CLEAN
-loc_mem_ctrls0.dram       0  12   14   1004   2159   3654     0     0     0    556  CLEAN
-loc_mem_ctrls2.dram       0  12   14   1045   2156   3655     0     0     0    578  CLEAN
-loc_mem_ctrls3.dram       0  12   14   1034   2148   3657     0     0     0    569  CLEAN
-loc_mem_ctrls2.dram       1  13   14   1041   2142   3625     0     0     0    572  CLEAN
-loc_mem_ctrls0.dram       1  13   14   1021   2134   3648     0     0     0    559  CLEAN
-loc_mem_ctrls0.dram       1   5   11   1003   2134   3654     0     0     0    549  CLEAN
-loc_mem_ctrls0.dram       2   6   11   1009   2132   3655     0     0     0    552  CLEAN
-loc_mem_ctrls2.dram       1   5   11   1012   2112   3648     0     0     0    548  CLEAN
-loc_mem_ctrls1.dram       2   6   11   1004   2108   3655     0     0     0    543  CLEAN
-loc_mem_ctrls2.dram_2     1  13   15   1000   1229   3656   640     0   640    315  dirty
-loc_mem_ctrls1.dram_2     1  13   15   1080   1208   3632   454     0   454    335  dirty
-loc_mem_ctrls3.dram_2     1  13   15   1004   1204   3625   675     0   675    310  dirty
-loc_mem_ctrls1.dram       2   2   18   1105   1148   3654  1172     0  1172    325  dirty
-loc_mem_ctrls0.dram_2     1  13   15   1045   1102   3647   464     0   464    295  dirty
-loc_mem_ctrls3.dram_2     1   1   17   1477   1091   3630     0     0     0    413  CLEAN
-loc_mem_ctrls3.dram_2     0   0   17   1444   1074   3654     0     0     0    398  CLEAN
-loc_mem_ctrls0.dram       2   2   18   1176   1063   3656   937     0   937    321  dirty
-loc_mem_ctrls0.dram_2     0   0   17   1629   1054   3648     0     0     0    440  CLEAN
-loc_mem_ctrls2.dram       2   2   18   1039   1045   3650  1307     0  1307    278  dirty
-loc_mem_ctrls2.dram_2     3  15   15   1686   1036   3654     0     0     0    448  CLEAN
-loc_mem_ctrls0.dram_2     1   1   17   1632   1028   3628     0     0     0    430  CLEAN
-loc_mem_ctrls3.dram       1   1   17   1911   1023   3635     0     0     0    501  CLEAN
-loc_mem_ctrls3.dram       0   0   17   1879   1001   3655     0     0     0    482  CLEAN
+loc_mem_ctrls1.dram       0  12   14   1059   2222   3660     0     0     0    603  CLEAN
+loc_mem_ctrls3.dram       1  13   14   1039   2190   3642     0     0     0    583  CLEAN
+loc_mem_ctrls1.dram       1  13   14   1045   2187   3656     0     0     0    586  CLEAN
+loc_mem_ctrls3.dram       0  12   14   1026   2185   3652     0     0     0    575  CLEAN
+loc_mem_ctrls2.dram       1  13   14   1036   2159   3658     0     0     0    574  CLEAN
+loc_mem_ctrls2.dram       0  12   14   1030   2152   3648     0     0     0    568  CLEAN
+loc_mem_ctrls0.dram       1   5   11   1014   2131   3658     0     0     0    554  CLEAN
+loc_mem_ctrls0.dram       0  12   14   1009   2129   3654     0     0     0    551  CLEAN
+loc_mem_ctrls2.dram       1   5   11   1002   2126   3654     0     0     0    546  CLEAN
+loc_mem_ctrls0.dram       1  13   14   1012   2125   3656     0     0     0    551  CLEAN
+loc_mem_ctrls2.dram       2   6   11   1009   2124   3649     0     0     0    550  CLEAN
+loc_mem_ctrls0.dram       2   6   11   1012   2087   3652     0     0     0    542  CLEAN
+loc_mem_ctrls1.dram_2     1  13   15   1094   1212   3630   473     0   473    340  dirty
+loc_mem_ctrls3.dram_2     1   1   17   1452   1100   3653     0     0     0    410  CLEAN
+loc_mem_ctrls0.dram       2   2   18   1171   1086   3635  1117     0  1117    326  dirty
+loc_mem_ctrls3.dram_2     0   0   17   1472   1066   3626     0     0     0    402  CLEAN
+loc_mem_ctrls3.dram_2     2  14   15   1419   1043   3645     0     0     0    379  CLEAN
+loc_mem_ctrls0.dram_2     1   1   17   1626   1037   3655     0     0     0    432  CLEAN
+loc_mem_ctrls1.dram       2   2   18   1117   1037   3642  1156     0  1156    297  dirty
+loc_mem_ctrls3.dram       0   0   17   1846   1028   3666     0     0     0    487  CLEAN
+loc_mem_ctrls0.dram_2     0   0   17   1622   1025   3633     0     0     0    426  CLEAN
 
-RowPress aggressors (acts>=1000 & open>=1000ns): 27
-  acts >= 1519 (past HBM2 anchor): 5
-  victim-CLEAN (worst <= 2): 20   dirty: 7
-  mean open (all aggressors): 1601 ns (41% tREFI)   mean dose: 468
+RowPress aggressors (acts>=1000 & open>=1000ns): 21
+  acts >= 1519 (past HBM2 anchor): 3
+  victim-CLEAN (worst <= 2): 18   dirty: 3
+  mean open (all aggressors): 1688 ns (43% tREFI)   mean dose: 490
   total distinct rows activated (census detail): 160

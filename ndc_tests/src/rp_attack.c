@@ -48,6 +48,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <pthread.h>           /* multi-core (mt mode): one worker per channel */
+#include <immintrin.h>         /* _mm_clflush (aln flush mode: force DRAM) */
 
 #define PAGE   4096
 #define NLINES 16
@@ -75,6 +76,18 @@ parse_list(char *s, int *out, int max)
     int n = 0;
     for (char *t = strtok(s, ","); t && n < max; t = strtok(NULL, ","))
         out[n++] = atoi(t);
+    return n;
+}
+
+/* like parse_list but for absolute byte offsets (can exceed PAGE) */
+static int
+parse_list_long(char *s, long *out, int max)
+{
+    if (!strcmp(s, "none"))
+        return 0;
+    int n = 0;
+    for (char *t = strtok(s, ","); t && n < max; t = strtok(NULL, ","))
+        out[n++] = atol(t);
     return n;
 }
 
@@ -378,6 +391,190 @@ run_multi(volatile unsigned char *vbuf, char *buf, long npages,
     return 0;
 }
 
+/*
+ * ALIGNED RowPress (aln mode) -- the "Alloy-prone" construction of
+ * alloy_contention/ALLOY_ATTACK_ASSUMPTIONS.md Sec. 4, driven by an offline
+ * calibration selector (scratchpad rp_aln_select.py) that computes, from the
+ * discovered VA->PA map (A2) and the verified Alloy model (A1), the ABSOLUTE
+ * byte offsets of:
+ *   - the aggressor lines: one or two 14-line aligned TAD blocks placed on
+ *     physical rows P (Alloy rowId R) and P+2 (rowId R+64). R and R+64 share
+ *     one (pseudo-channel, bank group, bank) and differ only in DRAM row by
+ *     +2, so the shared middle row P+1 (rowId R+32) is NEVER accessed -> it
+ *     is a cold victim, disturbed from both sides. Interleaving P and P+2
+ *     (same bank, different row) forces a precharge+activate each visit.
+ *   - the filler lines: share the aggressor lines' L1/L2 sets but a DIFFERENT
+ *     DRAM bank, so they evict the aggressors out of L2 (forcing the next read
+ *     to reach the DRAM cache) WITHOUT closing the aggressors' row.
+ * Every other page is read-faulted (left clean) so no stray writeback ever
+ * activates a victim bank. reset-stats fires after setup so the per-row census
+ * counts ONLY the hammer phase. Flip injection is controlled by the gem5 flags
+ * (--rowpress-enable or not), not here: an exposure run passes neither.
+ *
+ *   rp_attack <npages> aln <passes> <aggr_offs_csv> <fillers_offs_csv|none>
+ *
+ * aggr/filler entries are ABSOLUTE byte offsets into the buffer
+ * (page*4096 + column), already ORDERED by the selector (P/P+2 interleaved for
+ * maximum activations). The buffer must be the contiguous .bss (npages <=
+ * MT_MAXPAGES) so the selector's offset math matches the real frames.
+ */
+#define ALN_MAXAGG 64
+#define ALN_MAXFILL 512
+static int
+run_aln(volatile unsigned char *vbuf, char *buf, long npages, long passes,
+        long *aggr, int nag, long *fill, int nfl, int exit_when_done, int flush)
+{
+    for (int i = 0; i < nag; i++)
+        if (aggr[i] < 0 || aggr[i] >= npages * PAGE) {
+            fprintf(stderr, "aln: aggr offset %ld out of range\n", aggr[i]);
+            return 1;
+        }
+    for (int i = 0; i < nfl; i++)
+        if (fill[i] < 0 || fill[i] >= npages * PAGE) {
+            fprintf(stderr, "aln: filler offset %ld out of range\n", fill[i]);
+            return 1;
+        }
+
+    /* victim isolation: dirty ONLY the aggressor + filler lines; read-fault
+     * every other page once so it stays clean and never writes back into an
+     * aggressor/victim bank during the hammer. */
+    int *used = calloc(npages, sizeof(int));
+    if (!used) { fprintf(stderr, "alloc failed\n"); return 1; }
+    for (int i = 0; i < nag; i++) used[aggr[i] / PAGE] = 1;
+    for (int i = 0; i < nfl; i++) used[fill[i] / PAGE] = 1;
+    volatile uint64_t sink = 0;
+    for (long pg = 0; pg < npages; pg++)
+        if (!used[pg]) sink += vbuf[(size_t)pg * PAGE];
+    free(used);
+    for (int i = 0; i < nag; i++) buf[aggr[i]] = 0xAA;   /* dirty exact lines */
+    for (int i = 0; i < nfl; i++) buf[fill[i]] = 0xCC;
+
+    printf("VADDR buf=%p\n", (void *)buf);
+    for (int i = 0; i < nag; i++)
+        printf("VADDR aggr[%d] off %ld = %p\n", i, aggr[i],
+               (void *)&buf[aggr[i]]);
+    printf("rp_attack aln aggressors=%d fillers=%d passes=%ld flush=%d\n",
+           nag, nfl, passes, flush);
+
+    /* census = hammer phase only */
+    m5_reset_stats_inline();
+
+    for (long pass = 0; pass < passes; pass++) {
+        for (int i = 0; i < nag; i++)          /* P / P+2 interleaved */
+            sink += vbuf[(size_t)aggr[i]];
+        if (flush)                             /* clflush -> next read misses ->
+                                                * DRAM, independent of L2 state
+                                                * (robust under SPEC contention,
+                                                * no eviction set needed) */
+            for (int i = 0; i < nag; i++)
+                _mm_clflush((const void *)&buf[aggr[i]]);
+        else
+            for (int i = 0; i < nfl; i++)      /* filler eviction (fillers path) */
+                sink += vbuf[(size_t)fill[i]];
+    }
+    printf("rp_attack aln DONE passes=%ld aggressors=%d fillers=%d sink=%llu\n",
+           passes, nag, nfl, (unsigned long long)sink);
+    /* under SPEC co-runners (contention configs): end the sim the instant the
+     * hammer finishes, so the end-of-run census is the contention snapshot. */
+    if (exit_when_done) { fflush(stdout); m5_exit_inline(); }
+    return 0;
+}
+
+/*
+ * MULTI-CORE aligned RowPress (alnmt mode) — one worker per DRAM channel, each
+ * running the §4 ALT+clflush construction on ITS channel's aligned block. The
+ * selector (rp_alnmt_select.py) computes one P/P+2 interleaved aggressor list
+ * per channel (same channel, same bank, DRAM rows P and P+2, shared middle row
+ * P+1 cold). clflush makes every read reach DRAM, so the attack is robust under
+ * SPEC co-runners and needs no eviction set. Mirrors mt's worker-per-channel
+ * structure; use for configs 2/4/5 (the multi-core attacker).
+ *
+ *   rp_attack <npages> alnmt <passes> <nchan> <exit 0|1> <flush 0|1>
+ *             <ch0_aggr_csv> [ch1_csv] [ch2_csv] [ch3_csv]
+ */
+typedef struct {
+    volatile unsigned char *vbuf;
+    long aggr[ALN_MAXAGG];
+    int nag;
+    long fill[ALN_MAXFILL];
+    int nfl;
+    long passes;
+    int flush;
+    pthread_barrier_t *bar;
+    uint64_t sink;
+} alnmt_arg_t;
+
+static void *
+alnmt_worker(void *p)
+{
+    alnmt_arg_t *a = (alnmt_arg_t *)p;
+    volatile unsigned char *vbuf = a->vbuf;
+    char *buf = (char *)vbuf;
+    pthread_barrier_wait(a->bar);                 /* all channels start together */
+    volatile uint64_t s = 0;
+    for (long pass = 0; pass < a->passes; pass++) {
+        for (int i = 0; i < a->nag; i++)          /* this channel's aggressor(s) */
+            s += vbuf[(size_t)a->aggr[i]];
+        if (a->flush)                             /* clflush delivery (robust) */
+            for (int i = 0; i < a->nag; i++)
+                _mm_clflush((const void *)&buf[a->aggr[i]]);
+        else                                      /* filler eviction (reference) */
+            for (int i = 0; i < a->nfl; i++)
+                s += vbuf[(size_t)a->fill[i]];
+    }
+    a->sink = s;
+    return NULL;
+}
+
+static int
+run_alnmt(volatile unsigned char *vbuf, char *buf, long npages, long passes,
+          int nchan, int exit_when_done, int flush, alnmt_arg_t *arg)
+{
+    /* victim isolation: read-fault every page (keeps frames contiguous, leaves
+     * pages clean), then dirty only the aggressor lines. */
+    volatile uint64_t sink = 0;
+    for (long pg = 0; pg < npages; pg++)
+        sink += vbuf[(size_t)pg * PAGE];
+    for (int g = 0; g < nchan; g++) {
+        for (int i = 0; i < arg[g].nag; i++)
+            buf[arg[g].aggr[i]] = 0xAA;
+        for (int i = 0; i < arg[g].nfl; i++)
+            buf[arg[g].fill[i]] = 0xCC;
+    }
+
+    printf("VADDR buf=%p\n", (void *)buf);
+    for (int g = 0; g < nchan; g++)
+        printf("rp_attack alnmt channel %d aggressors=%d fillers=%d\n",
+               g, arg[g].nag, arg[g].nfl);
+    printf("rp_attack alnmt nchan=%d passes=%ld flush=%d\n", nchan, passes, flush);
+
+    m5_reset_stats_inline();                      /* census = hammer phase only */
+
+    pthread_barrier_t bar;
+    pthread_barrier_init(&bar, NULL, (unsigned)nchan);
+    pthread_t tid[4];
+    for (int g = 0; g < nchan; g++) {
+        arg[g].vbuf = vbuf;
+        arg[g].passes = passes;
+        arg[g].flush = flush;
+        arg[g].bar = &bar;
+        arg[g].sink = 0;
+        if (pthread_create(&tid[g], NULL, alnmt_worker, &arg[g]) != 0) {
+            printf("alnmt: pthread_create channel %d FAILED -- need "
+                   "--cores >= %d\n", g, nchan + 1);
+            return 1;
+        }
+    }
+    for (int g = 0; g < nchan; g++) pthread_join(tid[g], NULL);
+    pthread_barrier_destroy(&bar);
+    uint64_t total = sink;
+    for (int g = 0; g < nchan; g++) total += arg[g].sink;
+    printf("rp_attack alnmt DONE nchan=%d passes=%ld sink=%llu\n",
+           nchan, passes, (unsigned long long)total);
+    if (exit_when_done) { fflush(stdout); m5_exit_inline(); }
+    return 0;
+}
+
 int
 main(int argc, char **argv)
 {
@@ -386,8 +583,12 @@ main(int argc, char **argv)
                 "<aggr_page> <offs> <fillers|none> <passes> | %s <npages> "
                 "multi <passes> [groups 1-4] [fillers 6-11] [order 0|1|2] | "
                 "%s <npages> mt <passes> [threads 1-4] [single 0|1] [swap_ch1] "
-                "[aggsh] [exit_when_done 0|1] [aggpc 1-12] [fpc 6-12]\n",
-                argv[0], argv[0], argv[0], argv[0]);
+                "[aggsh] [exit_when_done 0|1] [aggpc 1-12] [fpc 6-12] | "
+                "%s <npages> aln <passes> <aggr_offs> <fillers|none> "
+                "[exit_when_done 0|1] [flush 0|1] | %s <npages> alnmt <passes> "
+                "<nchan> <exit> <flush> <ch0_aggr> <ch0_fill> [ch1_aggr "
+                "ch1_fill] ...\n",
+                argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
         return 1;
     }
     long npages = atol(argv[1]);
@@ -444,6 +645,59 @@ main(int argc, char **argv)
                       aggsh, exit_done, aggpc, fpc);
     }
 
+    /* aln also does its own victim-isolated setup (it must NOT dirty the
+     * victim rows), so handle it before the generic dirty-every-page loop. */
+    if (!strcmp(mode, "aln")) {
+        if (argc < 6) {
+            fprintf(stderr, "aln needs <passes> <aggr_offs> <fillers|none>\n");
+            return 1;
+        }
+        long passes = atol(argv[3]);
+        static long aggr[ALN_MAXAGG], fill[ALN_MAXFILL];
+        int nag = parse_list_long(argv[4], aggr, ALN_MAXAGG);
+        int nfl = parse_list_long(argv[5], fill, ALN_MAXFILL);
+        int exit_done = argc > 6 ? atoi(argv[6]) : 0;
+        int flush     = argc > 7 ? atoi(argv[7]) : 0;
+        if (npages > MT_MAXPAGES) {
+            fprintf(stderr, "aln needs the contiguous .bss buffer: npages %ld "
+                    "<= %d\n", npages, MT_MAXPAGES);
+            return 1;
+        }
+        return run_aln(vbuf, buf, npages, passes, aggr, nag, fill, nfl,
+                       exit_done, flush);
+    }
+
+    /* alnmt: multi-core aligned (one worker per channel), its own setup.
+     * Per channel: an aggressor CSV then a filler CSV ("none" when flush=1). */
+    if (!strcmp(mode, "alnmt")) {
+        if (argc < 8) {
+            fprintf(stderr, "alnmt needs <passes> <nchan> <exit> <flush> "
+                    "<ch0_aggr> <ch0_fill> [ch1_aggr ch1_fill] ...\n");
+            return 1;
+        }
+        long passes = atol(argv[3]);
+        int nchan   = atoi(argv[4]);
+        int exit_done = atoi(argv[5]);
+        int flush   = atoi(argv[6]);
+        if (nchan < 1) nchan = 1;
+        if (nchan > 4) nchan = 4;
+        if (npages > MT_MAXPAGES) {
+            fprintf(stderr, "alnmt needs the contiguous .bss buffer: npages "
+                    "%ld <= %d\n", npages, MT_MAXPAGES);
+            return 1;
+        }
+        static alnmt_arg_t arg[4];
+        for (int g = 0; g < nchan; g++) {
+            int ai = 7 + 2 * g, fi = 8 + 2 * g;
+            arg[g].nag = (argc > ai)
+                ? parse_list_long(argv[ai], arg[g].aggr, ALN_MAXAGG) : 0;
+            arg[g].nfl = (argc > fi)
+                ? parse_list_long(argv[fi], arg[g].fill, ALN_MAXFILL) : 0;
+        }
+        return run_alnmt(vbuf, buf, npages, passes, nchan, exit_done, flush,
+                         arg);
+    }
+
     /* touch every page in order so SE assigns contiguous frames (the
      * discovery and the attack then see the same layout) */
     for (long p = 0; p < npages; p++)
@@ -452,6 +706,11 @@ main(int argc, char **argv)
 
     if (!strcmp(mode, "discover")) {
         printf("rp_attack discover npages=%ld\n", npages);
+        /* end the sim now: standalone it just returns, but under SPEC
+         * co-runners (contention discovery) the co-runner would otherwise keep
+         * the sim alive. The VA->PA allocations are already printed above. */
+        fflush(stdout);
+        m5_exit_inline();
         return 0;
     }
     if (strcmp(mode, "attack") || argc < 7) {
@@ -472,6 +731,10 @@ main(int argc, char **argv)
     for (int f = 0; f < nfill; f++)
         for (int k = 0; k < noffs; k++)
             buf[(size_t)fillers[f] * PAGE + offs[k]] = 0xCC;
+
+    /* census = hammer phase only (same hygiene as mt/aln): the one-time
+     * dirtying above is many tREFI before the loop and must not be counted. */
+    m5_reset_stats_inline();
 
     volatile uint64_t sink = 0;
     for (long pass = 0; pass < passes; pass++) {

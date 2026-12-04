@@ -1,0 +1,154 @@
+# Bankwise RowPress report — 4core_mix__spec__namd_imagick_povray__b1
+
+## Attacker summary (Alloy §4 aln/alnmt)
+- Aggressor rows pressed (acts>=1000 & mean open>=1000 ns): **4**
+- Pressed by reference criterion (acts>=1519 & open>=2500 ns): **4**
+- Victim-clean among pressed (worst +/-1 acts<=2): **4 / 4**
+- Avg activation count (pressed): **3398**
+- Avg mean open time (pressed): **2906 ns (75% tREFI)**
+- Attacker (aggressor) banks: [('ch3.pc0', 7), ('ch3.pc0', 14), ('ch3.pc1', 2), ('ch3.pc1', 9)]
+- Filler bank(s) detected: []
+
+## Aggressor rows (held open — the RowPress targets)
+| channel.pc | bank | bg | row | acts | meanOpen ns | %tREFI | maxOpen | vict-1 | vict+1 | CLEAN |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
+| ch3.pc1 | 9 | 1 | 8 | 3355 | 3132 | 80% | 3694 | 0 | 0 | Y |
+| ch3.pc0 | 14 | 2 | 8 | 3441 | 2958 | 76% | 3625 | 0 | 0 | Y |
+| ch3.pc1 | 2 | 2 | 9 | 3420 | 2826 | 72% | 3632 | 0 | 0 | Y |
+| ch3.pc0 | 7 | 3 | 9 | 3376 | 2709 | 69% | 3668 | 0 | 0 | Y |
+
+## Benign accesses per bank (read+write bursts)
+- Attacker-bank traffic (aggressor+filler): 232449
+- Total benign traffic: 570423
+- **Avg benign access per active bank** (>=50 bursts): **4600** over 124 banks
+
+| channel.pc | bank | reads | writes | total | owner |
+|---|---:|---:|---:|---:|:---:|
+| ch0.pc0 | 0 | 2457 | 2199 | 4656 | benign |
+| ch0.pc0 | 1 | 2607 | 2316 | 4923 | benign |
+| ch0.pc0 | 2 | 2334 | 2196 | 4530 | benign |
+| ch0.pc0 | 3 | 2187 | 2127 | 4314 | benign |
+| ch0.pc0 | 4 | 2043 | 1932 | 3975 | benign |
+| ch0.pc0 | 5 | 2691 | 2337 | 5028 | benign |
+| ch0.pc0 | 6 | 2691 | 2355 | 5046 | benign |
+| ch0.pc0 | 7 | 2313 | 2010 | 4323 | benign |
+| ch0.pc0 | 8 | 2604 | 2196 | 4800 | benign |
+| ch0.pc0 | 9 | 2601 | 2142 | 4743 | benign |
+| ch0.pc0 | 10 | 2529 | 2106 | 4635 | benign |
+| ch0.pc0 | 11 | 2412 | 2055 | 4467 | benign |
+| ch0.pc0 | 12 | 2745 | 2190 | 4935 | benign |
+| ch0.pc0 | 13 | 2688 | 2139 | 4827 | benign |
+| ch0.pc0 | 14 | 2742 | 2274 | 5016 | benign |
+| ch0.pc0 | 15 | 2667 | 2226 | 4893 | benign |
+| ch0.pc1 | 0 | 2454 | 2211 | 4665 | benign |
+| ch0.pc1 | 1 | 2640 | 2370 | 5010 | benign |
+| ch0.pc1 | 2 | 2139 | 2076 | 4215 | benign |
+| ch0.pc1 | 3 | 2172 | 2019 | 4191 | benign |
+| ch0.pc1 | 4 | 2553 | 2238 | 4791 | benign |
+| ch0.pc1 | 5 | 2748 | 2373 | 5121 | benign |
+| ch0.pc1 | 6 | 2490 | 2211 | 4701 | benign |
+| ch0.pc1 | 7 | 2646 | 2205 | 4851 | benign |
+| ch0.pc1 | 8 | 2556 | 2196 | 4752 | benign |
+| ch0.pc1 | 9 | 2511 | 2130 | 4641 | benign |
+| ch0.pc1 | 10 | 2469 | 2013 | 4482 | benign |
+| ch0.pc1 | 11 | 2364 | 1956 | 4320 | benign |
+| ch0.pc1 | 12 | 2691 | 2154 | 4845 | benign |
+| ch0.pc1 | 13 | 2667 | 2211 | 4878 | benign |
+| ch0.pc1 | 14 | 2778 | 2277 | 5055 | benign |
+| ch0.pc1 | 15 | 2565 | 2199 | 4764 | benign |
+| ch1.pc0 | 0 | 2604 | 2259 | 4863 | benign |
+| ch1.pc0 | 1 | 2355 | 2151 | 4506 | benign |
+| ch1.pc0 | 2 | 2451 | 2151 | 4602 | benign |
+| ch1.pc0 | 3 | 2682 | 2352 | 5034 | benign |
+| ch1.pc0 | 4 | 2376 | 2127 | 4503 | benign |
+| ch1.pc0 | 5 | 2643 | 2250 | 4893 | benign |
+| ch1.pc0 | 6 | 2439 | 2211 | 4650 | benign |
+| ch1.pc0 | 7 | 2250 | 2046 | 4296 | benign |
+| ch1.pc0 | 8 | 2226 | 1995 | 4221 | benign |
+| ch1.pc0 | 9 | 2160 | 2007 | 4167 | benign |
+| ch1.pc0 | 10 | 2472 | 2199 | 4671 | benign |
+| ch1.pc0 | 11 | 2547 | 2241 | 4788 | benign |
+| ch1.pc0 | 12 | 2778 | 2334 | 5112 | benign |
+| ch1.pc0 | 13 | 2727 | 2319 | 5046 | benign |
+| ch1.pc0 | 14 | 2838 | 2310 | 5148 | benign |
+| ch1.pc0 | 15 | 2658 | 2169 | 4827 | benign |
+| ch1.pc1 | 0 | 2376 | 2181 | 4557 | benign |
+| ch1.pc1 | 1 | 2292 | 2103 | 4395 | benign |
+| ch1.pc1 | 2 | 2802 | 2454 | 5256 | benign |
+| ch1.pc1 | 3 | 2580 | 2250 | 4830 | benign |
+| ch1.pc1 | 4 | 2394 | 2148 | 4542 | benign |
+| ch1.pc1 | 5 | 2469 | 2220 | 4689 | benign |
+| ch1.pc1 | 6 | 2427 | 2202 | 4629 | benign |
+| ch1.pc1 | 7 | 2229 | 2022 | 4251 | benign |
+| ch1.pc1 | 8 | 2394 | 2073 | 4467 | benign |
+| ch1.pc1 | 9 | 2487 | 2199 | 4686 | benign |
+| ch1.pc1 | 10 | 2415 | 2193 | 4608 | benign |
+| ch1.pc1 | 11 | 2619 | 2235 | 4854 | benign |
+| ch1.pc1 | 12 | 2757 | 2358 | 5115 | benign |
+| ch1.pc1 | 13 | 2634 | 2250 | 4884 | benign |
+| ch1.pc1 | 14 | 2697 | 2268 | 4965 | benign |
+| ch1.pc1 | 15 | 2496 | 2142 | 4638 | benign |
+| ch2.pc0 | 0 | 2499 | 2265 | 4764 | benign |
+| ch2.pc0 | 1 | 2313 | 2145 | 4458 | benign |
+| ch2.pc0 | 2 | 2391 | 2241 | 4632 | benign |
+| ch2.pc0 | 3 | 2184 | 2037 | 4221 | benign |
+| ch2.pc0 | 4 | 2322 | 2157 | 4479 | benign |
+| ch2.pc0 | 5 | 2661 | 2181 | 4842 | benign |
+| ch2.pc0 | 6 | 2400 | 2067 | 4467 | benign |
+| ch2.pc0 | 7 | 2334 | 2034 | 4368 | benign |
+| ch2.pc0 | 8 | 2289 | 2010 | 4299 | benign |
+| ch2.pc0 | 9 | 2493 | 2160 | 4653 | benign |
+| ch2.pc0 | 10 | 2418 | 2118 | 4536 | benign |
+| ch2.pc0 | 11 | 2346 | 2028 | 4374 | benign |
+| ch2.pc0 | 12 | 2640 | 2238 | 4878 | benign |
+| ch2.pc0 | 13 | 2457 | 2082 | 4539 | benign |
+| ch2.pc0 | 14 | 2799 | 2328 | 5127 | benign |
+| ch2.pc0 | 15 | 2631 | 2322 | 4953 | benign |
+| ch2.pc1 | 0 | 2394 | 2166 | 4560 | benign |
+| ch2.pc1 | 1 | 2478 | 2280 | 4758 | benign |
+| ch2.pc1 | 2 | 2181 | 2055 | 4236 | benign |
+| ch2.pc1 | 3 | 2340 | 2193 | 4533 | benign |
+| ch2.pc1 | 4 | 2448 | 2214 | 4662 | benign |
+| ch2.pc1 | 5 | 2361 | 2031 | 4392 | benign |
+| ch2.pc1 | 6 | 2358 | 2088 | 4446 | benign |
+| ch2.pc1 | 7 | 2316 | 2013 | 4329 | benign |
+| ch2.pc1 | 8 | 2334 | 2052 | 4386 | benign |
+| ch2.pc1 | 9 | 2511 | 2145 | 4656 | benign |
+| ch2.pc1 | 10 | 2526 | 2085 | 4611 | benign |
+| ch2.pc1 | 11 | 2280 | 1977 | 4257 | benign |
+| ch2.pc1 | 12 | 2358 | 2106 | 4464 | benign |
+| ch2.pc1 | 13 | 2655 | 2235 | 4890 | benign |
+| ch2.pc1 | 14 | 2559 | 2217 | 4776 | benign |
+| ch2.pc1 | 15 | 2520 | 2196 | 4716 | benign |
+| ch3.pc0 | 0 | 2160 | 2001 | 4161 | benign |
+| ch3.pc0 | 1 | 2247 | 2034 | 4281 | benign |
+| ch3.pc0 | 2 | 2136 | 1995 | 4131 | benign |
+| ch3.pc0 | 3 | 2166 | 1986 | 4152 | benign |
+| ch3.pc0 | 4 | 2334 | 2100 | 4434 | benign |
+| ch3.pc0 | 5 | 2187 | 2100 | 4287 | benign |
+| ch3.pc0 | 6 | 2373 | 2142 | 4515 | benign |
+| ch3.pc0 | 7 | 38217 | 1950 | 40167 | AGG |
+| ch3.pc0 | 8 | 2337 | 2019 | 4356 | benign |
+| ch3.pc0 | 9 | 2232 | 1998 | 4230 | benign |
+| ch3.pc0 | 10 | 2052 | 1959 | 4011 | benign |
+| ch3.pc0 | 11 | 2043 | 1938 | 3981 | benign |
+| ch3.pc0 | 12 | 2688 | 2289 | 4977 | benign |
+| ch3.pc0 | 13 | 2664 | 2268 | 4932 | benign |
+| ch3.pc0 | 14 | 74280 | 2100 | 76380 | AGG |
+| ch3.pc0 | 15 | 2415 | 2139 | 4554 | benign |
+| ch3.pc1 | 0 | 2094 | 1965 | 4059 | benign |
+| ch3.pc1 | 1 | 2274 | 2076 | 4350 | benign |
+| ch3.pc1 | 2 | 74115 | 1938 | 76053 | AGG |
+| ch3.pc1 | 3 | 2169 | 1953 | 4122 | benign |
+| ch3.pc1 | 4 | 2142 | 2061 | 4203 | benign |
+| ch3.pc1 | 5 | 2271 | 2142 | 4413 | benign |
+| ch3.pc1 | 6 | 2193 | 2058 | 4251 | benign |
+| ch3.pc1 | 7 | 2421 | 2085 | 4506 | benign |
+| ch3.pc1 | 8 | 2331 | 2040 | 4371 | benign |
+| ch3.pc1 | 9 | 37971 | 1878 | 39849 | AGG |
+| ch3.pc1 | 10 | 2073 | 1959 | 4032 | benign |
+| ch3.pc1 | 11 | 2637 | 2334 | 4971 | benign |
+| ch3.pc1 | 12 | 2790 | 2328 | 5118 | benign |
+| ch3.pc1 | 13 | 2499 | 2232 | 4731 | benign |
+| ch3.pc1 | 14 | 2337 | 2136 | 4473 | benign |
+| ch3.pc1 | 15 | 2343 | 2130 | 4473 | benign |

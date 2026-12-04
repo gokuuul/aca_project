@@ -1,0 +1,75 @@
+Global frequency set at 1000000000000 ticks per second
+warn: No dot file generated. Please install pydot to generate the dot file and pdf.
+src/base/statistics.hh:279: warn: One of the stats is a legacy stat. Legacy stat is a stat that does not belong to any statistics::Group. Legacy stat is deprecated.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:32] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:8] into equal-sized buckets. Rounding up.
+src/mem/alloy_dram_interface.cc:117: info: board.memory.loc_mem_ctrls0.dram: Alloy pseudo-channel 0, Alloy: 14 TADs x 72 B per 1024 B row, 262144 rows (8192 per bank), 3670016 sets, tag 2 live / 2 stored bits, 3 x 32 B bursts per TAD
+src/mem/alloy_dram_interface.cc:117: info: board.memory.loc_mem_ctrls0.dram_2: Alloy pseudo-channel 1, Alloy: 14 TADs x 72 B per 1024 B row, 262144 rows (8192 per bank), 3670016 sets, tag 2 live / 2 stored bits, 3 x 32 B bursts per TAD
+src/mem/alloy_dram_interface.cc:117: info: board.memory.loc_mem_ctrls1.dram: Alloy pseudo-channel 0, Alloy: 14 TADs x 72 B per 1024 B row, 262144 rows (8192 per bank), 3670016 sets, tag 2 live / 2 stored bits, 3 x 32 B bursts per TAD
+src/mem/alloy_dram_interface.cc:117: info: board.memory.loc_mem_ctrls1.dram_2: Alloy pseudo-channel 1, Alloy: 14 TADs x 72 B per 1024 B row, 262144 rows (8192 per bank), 3670016 sets, tag 2 live / 2 stored bits, 3 x 32 B bursts per TAD
+src/mem/alloy_dram_interface.cc:117: info: board.memory.loc_mem_ctrls2.dram: Alloy pseudo-channel 0, Alloy: 14 TADs x 72 B per 1024 B row, 262144 rows (8192 per bank), 3670016 sets, tag 2 live / 2 stored bits, 3 x 32 B bursts per TAD
+src/mem/alloy_dram_interface.cc:117: info: board.memory.loc_mem_ctrls2.dram_2: Alloy pseudo-channel 1, Alloy: 14 TADs x 72 B per 1024 B row, 262144 rows (8192 per bank), 3670016 sets, tag 2 live / 2 stored bits, 3 x 32 B bursts per TAD
+src/mem/alloy_dram_interface.cc:117: info: board.memory.loc_mem_ctrls3.dram: Alloy pseudo-channel 0, Alloy: 14 TADs x 72 B per 1024 B row, 262144 rows (8192 per bank), 3670016 sets, tag 2 live / 2 stored bits, 3 x 32 B bursts per TAD
+src/mem/alloy_dram_interface.cc:117: info: board.memory.loc_mem_ctrls3.dram_2: Alloy pseudo-channel 1, Alloy: 14 TADs x 72 B per 1024 B row, 262144 rows (8192 per bank), 3670016 sets, tag 2 live / 2 stored bits, 3 x 32 B bursts per TAD
+src/base/remote_gdb.cc:418: warn: Sockets disabled, not accepting gdb connections
+gem5 Simulator System.  https://www.gem5.org
+gem5 is copyrighted software; use the --copyright option for details.
+
+gem5 version 25.1.0.1
+gem5 compiled Nov  5 2026 21:15:11
+gem5 started Dec  4 2026 14:38:29
+gem5 executing on CS26mtech12004, pid 492977
+command line: /home/gokul/Downloads/ACA/Project/NDC_code/build/X86/gem5.opt --outdir=/home/gokul/Downloads/ACA/Project/NDC_code/alloy_contention/panel/1core_baseline/attacker_alone/b1/m5out /home/gokul/Downloads/ACA/Project/NDC_code/configs/ndc/ndc_se.py --memory alloy --cpu o3 --cores 1 --max-row-accesses 100000 --track-row-opens /home/gokul/Downloads/ACA/Project/NDC_code/ndc_tests/rp_attack 384 aln 3000 640,704,768,832,896,960,1024,1088,1152,1216,1280,1344,1408,1472 33408,33472,33536,33600,33664,33728,33792,33856,33920,33984,34048,34112,34176,34240,66176,66240,66304,66368,66432,66496,66560,66624,66688,66752,66816,66880,66944,67008,98944,99008,99072,99136,99200,99264,99328,99392,99456,99520,99584,99648,99712,99776,131712,131776,131840,131904,131968,132032,132096,132160,132224,132288,132352,132416,132480,132544,164480,164544,164608,164672,164736,164800,164864,164928,164992,165056,165120,165184,165248,165312,197248,197312,197376,197440,197504,197568,197632,197696,197760,197824,197888,197952,198016,198080,262784,262848,262912,262976,263040,263104,263168,263232,263296,263360,263424,263488,263552,263616,295552,295616,295680,295744,295808,295872,295936,296000,296064,296128,296192,296256,296320,296384,328320,328384,328448,328512,328576,328640,328704,328768,328832,328896,328960,329024,329088,329152,361088,361152,361216,361280,361344,361408,361472,361536,361600,361664,361728,361792,361856,361920,393856,393920,393984,394048,394112,394176,394240,394304,394368,394432,394496,394560,394624,394688 0 0
+
+info: Standard input is not a terminal, disabling listeners.
+src/sim/syscall_emul.cc:86: warn: ignoring syscall set_robust_list(...)
+src/sim/syscall_emul.cc:86: warn: ignoring syscall rseq(...)
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/syscall_emul.hh:1127: warn: readlink() called on '/proc/self/exe' may yield unexpected results in various settings.
+      Returning '/home/gokul/Downloads/ACA/Project/NDC_code/ndc_tests/rp_attack'
+src/sim/syscall_emul.cc:86: warn: ignoring syscall mprotect(...)
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+VADDR buf=0x4db000
+VADDR aggr[0] off 640 = 0x4db280
+VADDR aggr[1] off 704 = 0x4db2c0
+VADDR aggr[2] off 768 = 0x4db300
+VADDR aggr[3] off 832 = 0x4db340
+VADDR aggr[4] off 896 = 0x4db380
+VADDR aggr[5] off 960 = 0x4db3c0
+VADDR aggr[6] off 1024 = 0x4db400
+VADDR aggr[7] off 1088 = 0x4db440
+VADDR aggr[8] off 1152 = 0x4db480
+VADDR aggr[9] off 1216 = 0x4db4c0
+VADDR aggr[10] off 1280 = 0x4db500
+VADDR aggr[11] off 1344 = 0x4db540
+VADDR aggr[12] off 1408 = 0x4db580
+VADDR aggr[13] off 1472 = 0x4db5c0
+rp_attack aln aggressors=14 fillers=154 passes=3000 flush=0
+rp_attack aln DONE passes=3000 aggressors=14 fillers=154 sink=101388000
+src/mem/dram_interface.cc:399: info: board.memory.loc_mem_ctrls0.dram: 7 rows activated, busiest got 2 activations; 0 rows with >= 100 activations (aggressor candidates); tREFI = 3900 ns
+src/mem/dram_interface.cc:399: info: board.memory.loc_mem_ctrls0.dram_2: 4 rows activated, busiest got 1 activations; 0 rows with >= 100 activations (aggressor candidates); tREFI = 3900 ns
+src/mem/dram_interface.cc:399: info: board.memory.loc_mem_ctrls1.dram: 9 rows activated, busiest got 3 activations; 0 rows with >= 100 activations (aggressor candidates); tREFI = 3900 ns
+src/mem/dram_interface.cc:399: info: board.memory.loc_mem_ctrls1.dram_2: 6 rows activated, busiest got 3 activations; 0 rows with >= 100 activations (aggressor candidates); tREFI = 3900 ns
+src/mem/dram_interface.cc:399: info: board.memory.loc_mem_ctrls2.dram: 12 rows activated, busiest got 2 activations; 0 rows with >= 100 activations (aggressor candidates); tREFI = 3900 ns
+src/mem/dram_interface.cc:399: info: board.memory.loc_mem_ctrls2.dram_2: 6 rows activated, busiest got 2 activations; 0 rows with >= 100 activations (aggressor candidates); tREFI = 3900 ns
+src/mem/dram_interface.cc:399: info: board.memory.loc_mem_ctrls3.dram: 17 rows activated, busiest got 3600 activations; 9 rows with >= 100 activations (aggressor candidates); tREFI = 3900 ns
+src/mem/dram_interface.cc:415: info:   bank 5 bg 1 row 8: acts 3002, mean open 2155 ns, max open 3625 ns, max reads/open 36 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 14 bg 2 row 8: acts 3600, mean open 1898 ns, max open 3602 ns, max reads/open 75 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 12 bg 0 row 7: acts 3000, mean open 1847 ns, max open 3625 ns, max reads/open 3 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 7 bg 3 row 9: acts 3598, mean open 1840 ns, max open 3625 ns, max reads/open 30 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 3 bg 3 row 9: acts 3001, mean open 1750 ns, max open 3625 ns, max reads/open 36 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 0 bg 0 row 8: acts 3001, mean open 1722 ns, max open 3195 ns, max reads/open 3 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 0 bg 0 row 10: acts 3597, mean open 1315 ns, max open 2666 ns, max reads/open 15 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 5 bg 1 row 10: acts 3002, mean open 1287 ns, max open 2941 ns, max reads/open 36 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 14 bg 2 row 10: acts 3000, mean open 1046 ns, max open 1476 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:399: info: board.memory.loc_mem_ctrls3.dram_2: 16 rows activated, busiest got 3600 activations; 9 rows with >= 100 activations (aggressor candidates); tREFI = 3900 ns
+src/mem/dram_interface.cc:415: info:   bank 11 bg 3 row 7: acts 3001, mean open 2030 ns, max open 3625 ns, max reads/open 15 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 9 bg 1 row 8: acts 3002, mean open 1847 ns, max open 3625 ns, max reads/open 36 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 7 bg 3 row 9: acts 3002, mean open 1830 ns, max open 3625 ns, max reads/open 54 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 2 bg 2 row 9: acts 3600, mean open 1751 ns, max open 3555 ns, max reads/open 54 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 2 bg 2 row 11: acts 3000, mean open 1673 ns, max open 2190 ns, max reads/open 9 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 14 bg 2 row 8: acts 3002, mean open 1652 ns, max open 3647 ns, max reads/open 12 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 0 bg 0 row 8: acts 3001, mean open 1648 ns, max open 3257 ns, max reads/open 21 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 0 bg 0 row 10: acts 3004, mean open 1497 ns, max open 3625 ns, max reads/open 84 | victim acts row-1 0 row+1 0
+src/mem/dram_interface.cc:415: info:   bank 9 bg 1 row 10: acts 3001, mean open 1170 ns, max open 1482 ns, max reads/open 36 | victim acts row-1 0 row+1 0
+SIM_TICKS 16701435234
