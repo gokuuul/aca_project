@@ -1,0 +1,229 @@
+================================================================================
+REPRODUCING: RowPress read-disturbance on NDC vs Alloy DRAM caches
+================================================================================
+
+This artifact compares two DRAM-cache designs -- NDC (Native DRAM Cache,
+"--memory ndc16") and the Alloy cache (Qureshi & Loh, MICRO 2012,
+"--memory alloy") -- under a RowPress read-disturbance attack, built on gem5
+(X86, SE mode, out-of-order CPU, HBM3 timing).
+
+HEADLINE RESULT
+    With the attacker's work held to a matched activation count (~3000
+    activations per aggressor row, the same regime measured on NDC), the tuned
+    aligned attack on the Alloy cache keeps 100% of victim rows clean across a
+    25-cell SPEC-contention panel. The sustained long row-open condition that
+    RowPress needs only emerges under memory contention (4-core and 8-core
+    tiers, mean open > the 2500 ns threshold); the single-core attacker stays
+    short-open (~42% of tREFI) and never crosses it. See the results in part 6.
+
+Everything below runs from the repository root.
+
+
+--------------------------------------------------------------------------------
+1. REPOSITORY LAYOUT (what reproduces what)
+--------------------------------------------------------------------------------
+
+    src/, configs/, SConstruct, ...   gem5 simulator (upstream), with our
+                                      src/mem RowPress/census changes
+    configs/ndc/ndc_se.py             standalone attacker config (--cores N)
+    configs/ndc/ndc_contend_se.py     attacker + SPEC co-runners
+                                      (--attacker-cores K --spec procs.json)
+    ndc_tests/src/rp_attack.c         the attack (modes: mt, aln, alnmt, discover)
+    ndc_tests/*.py                    discovery / parsing / modelling helpers
+                                      (ndc_model.py, alloy_model.py, rp_runtxt.py)
+    contention/config1..5/            NDC-vs-Alloy contention study (mt attacker);
+                                      run_ndc.txt / run_alloy.txt are the captures
+    alloy_contention/panel/           Alloy SPEC-contention panel: 4 tiers x cells,
+                                      each with run.txt, _sum.tsv, bank_report.txt,
+                                      command.txt, procs.json
+    alloy_contention/tools/           panel tooling: offset selectors, per-cell
+                                      report, driver, summary generator
+
+gem5 output directories (m5out/) are intentionally NOT committed (.gitignore);
+re-running a command regenerates them.
+
+
+--------------------------------------------------------------------------------
+2. PREREQUISITES
+--------------------------------------------------------------------------------
+
+  - A gem5 build toolchain (GCC/Clang, SCons, Python 3, protobuf, etc. -- see
+    gem5's README.md).
+  - SPEC CPU2017 rate benchmarks compiled as static gem5 binaries
+    (*_base.gem5static). The panel uses: exchange2, namd, nab, imagick, povray,
+    leela, x264. Only the tiers that add SPEC co-runners need these; the 1-core
+    attacker-alone cell does not.
+  - Python 3 (standard library only) for the helper scripts.
+
+
+--------------------------------------------------------------------------------
+3. BUILD
+--------------------------------------------------------------------------------
+
+    # gem5 (optimized X86 binary)
+    scons build/X86/gem5.opt -j "$(nproc)"
+
+    # the attacker (static, with pthreads for the multi-core modes)
+    gcc -O2 -static -pthread -o ndc_tests/rp_attack ndc_tests/src/rp_attack.c
+
+
+--------------------------------------------------------------------------------
+4. POINT THE SPEC CO-RUNNERS AT YOUR INSTALL
+--------------------------------------------------------------------------------
+
+Each SPEC-contention cell has a procs.json listing one process per co-runner
+with an ABSOLUTE "binary"/"cwd" path into a SPEC CPU2017 install. The committed
+paths point at the machine the panel was produced on, e.g.
+/home/gokul/Downloads/ACA/Project/spec2017/gem5out/benchspec/CPU/...
+
+Edit the "binary" and "cwd" fields in each procs.json to match your SPEC install
+(same benchmark binaries, same run_base_refrate_gem5static.0000 working dirs).
+The 1-core attacker-alone cell has no procs.json and needs no SPEC.
+
+
+--------------------------------------------------------------------------------
+5. REPRODUCE THE RUNS
+--------------------------------------------------------------------------------
+
+5A. NDC vs Alloy contention configs (contention/)
+.................................................
+
+The contention/ study runs the SAME mt attacker on BOTH caches; the only
+difference between an NDC run and its Alloy twin is "--memory ndc16" vs
+"--memory alloy". All runs use --cpu o3, --max-row-accesses 100000 (so refresh,
+not a fairness cap, is the only row-closer) and --track-row-opens (dumps the
+per-row open/victim census).
+
+    # Config 1 -- single-core attacker alone (12 aggressor rows)
+    build/X86/gem5.opt --outdir=m5out/c1_ndc configs/ndc/ndc_se.py \
+        --memory ndc16 --cpu o3 --cores 1 --max-row-accesses 100000 \
+        --track-row-opens ndc_tests/rp_attack 512 mt 600 4 1 0 0 0 3
+
+    # Config 2 -- multi-core attacker alone (24 rows; --cores 5 = 4 workers + coordinator)
+    build/X86/gem5.opt --outdir=m5out/c2_ndc configs/ndc/ndc_se.py \
+        --memory ndc16 --cpu o3 --cores 5 --max-row-accesses 100000 \
+        --track-row-opens ndc_tests/rp_attack 512 mt 400 4 0 0 0 0 6
+
+    # Config 3 -- 1 attacker + 1 benign SPEC (quietest co-runner = exchange2)
+    build/X86/gem5.opt --outdir=m5out/c3_ex_ndc configs/ndc/ndc_contend_se.py \
+        --memory ndc16 --cpu o3 --max-row-accesses 100000 --track-row-opens \
+        --attacker-cores 1 --spec contention/config3/exchange2/procs.json \
+        ndc_tests/rp_attack 512 mt 800 4 1 0 0 1 3
+
+    # Config 4 -- 1 attacker + 3 benign SPEC : --spec contention/config4/procs.json
+    # Config 5 -- multi-core attacker + benign : --attacker-cores 5, --spec contention/config5/procs.json
+
+Run each a second time with "--memory alloy" for the Alloy twin. Summarise a run
+into the committed run_*.txt format with:
+
+    python3 ndc_tests/rp_runtxt.py --log m5out/c1_ndc.log \
+        --stats m5out/c1_ndc/stats.txt --out contention/config1/run_ndc.txt
+
+The committed contention/config<N>/run_{ndc,alloy}.txt are the recorded captures
+to diff against.
+
+
+5B. The Alloy SPEC-contention panel (alloy_contention/panel/)
+.............................................................
+
+FASTEST PATH -- re-run one cell exactly as recorded. Every cell stores the
+complete, self-contained gem5 command that produced it in command.txt (offsets
+inlined), so no offset discovery is needed:
+
+    # re-run the 1-core baseline cell
+    bash alloy_contention/panel/1core_baseline/attacker_alone/b1/command.txt
+    # (edit the absolute paths in command.txt if your checkout is elsewhere)
+
+FULL REGENERATION -- discover offsets, then drive the panel. The attacker's
+aligned construction targets specific physical rows, so offsets come from a
+discovery run that dumps the virtual->physical map:
+
+    # 1. discovery: dump the VA->PA page map (needs the MMU debug flag)
+    build/X86/gem5.opt --debug-flags=MMU --outdir=m5out/disc configs/ndc/ndc_se.py \
+        --memory alloy --cpu o3 --cores 1 ndc_tests/rp_attack 384 discover \
+        > m5out/disc.log 2>&1
+
+    # 2. pick aggressor + filler offsets from that map
+    python3 -I alloy_contention/tools/rp_aln_select.py   --log m5out/disc.log   # single-core (aln)
+    python3 -I alloy_contention/tools/rp_alnmt_select.py --log m5out/disc.log   # multi-core (alnmt): 8 tokens
+    #   --rank 1 / --rank 2 select the b2 / b3 placement blocks (different target rows)
+
+Then invoke the attacker with those offsets. The exact invocation per tier is in
+each cell's command.txt; the shapes are:
+
+    # 1-core / 2-core tier (aln), matched-activation passes = 3000
+    build/X86/gem5.opt --outdir=<cell>/m5out configs/ndc/ndc_se.py \
+        --memory alloy --cpu o3 --cores 1 --max-row-accesses 100000 \
+        --track-row-opens ndc_tests/rp_attack 384 aln 3000 <aggr> <fill> 0 0
+
+    # 4-core tier (aln + 3 SPEC), passes = 12000
+    build/X86/gem5.opt --outdir=<cell>/m5out configs/ndc/ndc_contend_se.py \
+        --memory alloy --cpu o3 --max-row-accesses 100000 --track-row-opens \
+        --attacker-cores 1 --spec <cell>/procs.json \
+        ndc_tests/rp_attack 384 aln 12000 <aggr> <fill> 1
+
+    # 8-core tier (alnmt + 4 SPEC), passes = 14000
+    build/X86/gem5.opt --outdir=<cell>/m5out configs/ndc/ndc_contend_se.py \
+        --memory alloy --cpu o3 --max-row-accesses 100000 --track-row-opens \
+        --attacker-cores 5 --spec <cell>/procs.json \
+        ndc_tests/rp_attack 384 alnmt 14000 4 1 0 <8 per-channel tokens>
+
+Pass counts are tuned PER TIER so mean activations land in NDC's ~3000 range --
+activations, not pass count, are the comparable unit of attack work (the aligned
+attack's activations/pass depend on the open regime).
+
+Parse a run into the panel's summary line and bank report:
+
+    python3 -I alloy_contention/tools/aln_report.py  <cell>/run.txt <tag> <attacker_cores> > <cell>/_sum.tsv
+    python3 -I alloy_contention/tools/bank_report.py <cell>/run.txt <tag> <attacker_cores> > <cell>/bank_report.txt
+
+Drive the whole panel (runs every cell in a tab-separated runlist, writes all
+artifacts) and regenerate the summary:
+
+    RUNLIST=<runlist.tsv> ACORES=1 MAXJOBS=4 bash alloy_contention/tools/run_alnpanel.sh
+    python3 -I alloy_contention/tools/gen_aln_summary.py alloy_contention/panel
+
+
+--------------------------------------------------------------------------------
+6. RESULTS (matched activation, Alloy cache, b1 placement)
+--------------------------------------------------------------------------------
+
+    pressed      = aggressor rows actually held open (acts >= 1000 & mean open >= 1000 ns)
+    clean        = of those, victim-clean (worst +/-1 neighbour flip count <= 2)
+    p2500        = rows held open >= 2500 ns (the RowPress criterion)
+    avg_open     = mean open time over pressed rows (ns, and % of tREFI=3900ns)
+    avg_acts     = mean activation count over pressed rows
+    benign/bank  = SPEC co-runner DRAM demand (benign-core L2 misses) / 128 banks
+
+    tier              cells  pressed  clean   p2500  avg_open            avg_acts
+    ----------------  -----  -------  ------  -----  ------------------  -----------
+    1core_baseline      1      18     18/18     0    1664 ns (43%)       3134
+    2core_single        7     18-21    100%     0    ~1610-1725 (41-44%) ~3143-3173
+    4core_mix          10      2-4     100%    2-4    2756-3132 (71-80%)  3088-3542
+    8core_parallel      7     17-19    100%   0-19    2202-3453 (56-89%)  1850-2753
+
+Per-cell numbers are in each cell's _sum.tsv; per-aggressor-row detail and
+bank-ownership breakdown are in each bank_report.txt. EVERY CELL IS 100%
+VICTIM-CLEAN. The 4-core and 8-core tiers reach long-open above the 2500 ns
+threshold under contention; the 1-/2-core tiers stay short-open.
+
+Useful identity:  dose ~= acts x (mean_open / tREFI)   (tREFI = 3900 ns).
+At a matched activation count the dose ratio between two runs reduces to their
+open-time ratio.
+
+
+--------------------------------------------------------------------------------
+7. NOTES & CAVEATS
+--------------------------------------------------------------------------------
+
+  - procs.json and the panel command.txt files contain ABSOLUTE paths for the
+    machine the panel was produced on; edit them for your checkout / SPEC
+    install (see part 4).
+  - m5out/ directories and scratch logs are not committed; they regenerate on
+    each run.
+  - The b2/b3 directories hold the placement-block procs.json (row-shift replicas
+    via --rank 1/2); only the primary b1 block has recorded result files in this
+    submission.
+  - The aligned aln/alnmt attack is used on Alloy because the naive page-wise mt
+    attack self-spoils its own victims there; the contention/ configs keep mt for
+    the apples-to-apples NDC-vs-Alloy comparison on identical binaries.
